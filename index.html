@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>宝石迷宫</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+  html,body{margin:0;height:100%;background:#0d0f1c;color:#e9ecff;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden;touch-action:none}
+  #app{display:flex;flex-direction:column;height:100%;max-width:520px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  #top{display:flex;align-items:center;gap:6px;padding:8px 10px 4px;font-size:14px;flex-wrap:wrap}
+  .stat{background:#1a1e33;border-radius:8px;padding:4px 8px;white-space:nowrap}
+  #mod{background:#2a1f45;color:#d9c2ff;font-size:12px;flex:1;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;border-radius:8px;padding:5px 8px}
+  #stage{flex:1;position:relative;min-height:0}
+  #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  #banner{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);background:rgba(10,12,25,.85);border:1px solid #3b4170;padding:10px 18px;border-radius:12px;font-size:16px;font-weight:600;pointer-events:none;opacity:0;transition:opacity .25s;text-align:center;white-space:nowrap}
+  #banner.show{opacity:1}
+  #panel{padding:6px 10px 10px;min-height:118px}
+  #msg{font-size:13.5px;line-height:1.45;min-height:40px;color:#c7cdf5;margin-bottom:6px}
+  #msg b{color:#fff}
+  #btns{display:flex;gap:6px;flex-wrap:wrap}
+  button{font:inherit;font-size:14px;font-weight:600;border:0;border-radius:10px;padding:10px 12px;background:#2c3360;color:#fff;flex:1 1 auto;min-width:84px}
+  button:active{transform:scale(.97)}
+  button.main{background:linear-gradient(135deg,#6c5cff,#3fa0ff)}
+  button.warn{background:#5a2c3e}
+  button.gold{background:#5c4a17}
+  button:disabled{opacity:.4}
+  #overlay{position:fixed;inset:0;background:rgba(6,7,15,.88);display:flex;align-items:center;justify-content:center;z-index:9;padding:20px}
+  #overlay.hide{display:none}
+  .card{background:#151935;border:1px solid #333a6b;border-radius:18px;padding:22px 20px;max-width:380px;width:100%;text-align:center}
+  .card h1{margin:0 0 4px;font-size:30px;letter-spacing:4px;background:linear-gradient(90deg,#ff4d5e,#ffd23f,#3ddc84,#4da3ff,#b46bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .card h2{margin:0 0 8px}
+  .card p{font-size:13.5px;color:#b9c0ea;line-height:1.6;text-align:left;margin:10px 0}
+  .card .btncol{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+  .small{font-size:12px;color:#8a92c4}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <span class="stat" id="sWave">波 0/15</span>
+    <span class="stat" id="sLives">❤ 20</span>
+    <span class="stat" id="sGold">💰 0</span>
+    <span class="stat" id="sLuck">🍀 0</span>
+    <span id="mod"></span>
+  </div>
+  <div id="stage"><canvas id="cv"></canvas><div id="banner"></div></div>
+  <div id="panel"><div id="msg"></div><div id="btns"></div></div>
+</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+'use strict';
+// ================== 配置 ==================
+const COLS = 9, ROWS = 13, FINAL_WAVE = 15;
+const CP = [[4,0],[1,4],[7,8],[4,12]];          // 起点 → 检查点1 → 检查点2 → 终点
+const CP_LABEL = ['起','1','2','终'];
+const COLORS = {
+  red:    {name:'红宝石', c:'#ff4d5e', dmg:8, rate:1.0, range:2.5, tag:'溅射'},
+  blue:   {name:'蓝宝石', c:'#4da3ff', dmg:5, rate:1.2, range:2.5, tag:'减速'},
+  green:  {name:'绿宝石', c:'#3ddc84', dmg:4, rate:1.0, range:2.5, tag:'剧毒(无视护甲)'},
+  yellow: {name:'黄宝石', c:'#ffd23f', dmg:5, rate:1.0, range:2.5, tag:'同时攻击3个'},
+  purple: {name:'紫宝石', c:'#b46bff', dmg:7, rate:0.8, range:3.5, tag:'远程·破甲'},
+  white:  {name:'白钻',   c:'#e8f4ff', dmg:6, rate:1.6, range:2.2, tag:'25%暴击×3'},
+};
+const CKEYS = Object.keys(COLORS);
+const SPECIALS = {
+  lava:  {name:'熔岩核心', c:'#ff8a1a', dmg:130, rate:1.0, range:3.2, tag:'大范围溅射+灼烧', recipe:[['red',2],['yellow',2],['white',1]]},
+  frost: {name:'寒霜之心', c:'#8ff0ff', dmg:70,  rate:1.3, range:3.2, tag:'寒冰光环+攻击4个', recipe:[['blue',2],['white',2],['purple',1]]},
+  viper: {name:'毒蛇之牙', c:'#b4ff3d', dmg:55,  rate:1.1, range:3.2, tag:'攻击5个+猛毒', recipe:[['green',2],['purple',2],['red',1]]},
+};
+const LUCK = [[70,25,5,0,0],[50,35,13,2,0],[35,37,22,6,0],[20,35,30,13,2],[10,30,33,20,7],[5,20,35,28,12]];
+const LUCK_COST = [30,60,100,150,220];
+const STONE_COST = 10, MAX_LV = 6;
+const MODS = [
+  {id:'ruby',  name:'赤焰', desc:'红宝石伤害 ×2'},
+  {id:'greed', name:'贪婪', desc:'怪物速度 +25%，金币 +60%'},
+  {id:'extra', name:'丰收', desc:'每回合多放 1 颗宝石'},
+  {id:'crit',  name:'锋锐', desc:'所有宝石 15% 几率暴击 ×2.5'},
+  {id:'tough', name:'坚韧', desc:'怪物生命 +30%，初始生命 +10'},
+  {id:'lucky', name:'幸运', desc:'初始运气 +1'},
+  {id:'frost', name:'寒冬', desc:'蓝宝石减速更强，射程 +1'},
+];
+const WAVE_TYPES = ['normal','normal','fast','armored','boss','swarm','normal','fast','armored','boss','swarm','fast','armored','swarm','boss'];
+const ENEMY_NAME = {normal:'步行者', fast:'疾行者', armored:'铁甲兽', swarm:'虫群', boss:'首领'};
+
+// ================== 工具 ==================
+const $ = s => document.querySelector(s);
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function today(){const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();}
+const isCP = (x,y) => CP.some(c=>c[0]===x&&c[1]===y);
+const fmt = n => n>=10000 ? (n/1000).toFixed(1)+'k' : Math.round(n);
+
+let rng = Math.random, S = null;
+
+// ================== 寻路 ==================
+function bfs(sx,sy,tx,ty,blocked){
+  const N=COLS*ROWS, prev=new Int16Array(N).fill(-1), seen=new Uint8Array(N);
+  const s=sy*COLS+sx, t=ty*COLS+tx, q=[s]; seen[s]=1;
+  for(let h=0;h<q.length;h++){
+    const c=q[h]; if(c===t) break;
+    const x=c%COLS, y=(c/COLS)|0;
+    for(const [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]]){
+      const nx=x+dx, ny=y+dy;
+      if(nx<0||ny<0||nx>=COLS||ny>=ROWS) continue;
+      const n=ny*COLS+nx;
+      if(seen[n]||blocked(nx,ny)) continue;
+      seen[n]=1; prev[n]=c; q.push(n);
+    }
+  }
+  if(!seen[t]) return null;
+  const p=[]; for(let c=t;c!==-1;c=prev[c]) p.push([c%COLS,(c/COLS)|0]);
+  return p.reverse();
+}
+function fullPath(bx=-1,by=-1){
+  const blocked=(x,y)=>!!S.grid[y][x]||(x===bx&&y===by);
+  let all=[];
+  for(let i=0;i<CP.length-1;i++){
+    const seg=bfs(CP[i][0],CP[i][1],CP[i+1][0],CP[i+1][1],blocked);
+    if(!seg) return null;
+    all=all.concat(i?seg.slice(1):seg);
+  }
+  return all;
+}
+
+// ================== 游戏状态 ==================
+function newGame(daily){
+  const seed = daily ? today() : (Math.random()*4294967296)>>>0;
+  rng = mulberry32(seed);
+  const mod = MODS[Math.floor(rng()*MODS.length)];
+  S = {daily, seed, mod, wave:0, lives:20, gold:0, luck:0, kills:0, phase:'build', endless:false,
+       grid:Array.from({length:ROWS},()=>Array(COLS).fill(null)), towers:[], batch:[],
+       selected:null, pending:null, enemies:[], spawnQ:[], spawnT:0, beams:[], parts:[], speed:1, path:null, over:false};
+  if(mod.id==='tough') S.lives+=10;
+  if(mod.id==='lucky') S.luck=1;
+  S.path = fullPath();
+  hideOverlay();
+  banner(`本局词条【${mod.name}】<br><span class="small">${mod.desc}</span>`, 2200);
+  updateUI();
+}
+const batchSize = () => S.mod.id==='extra' ? 5 : 4;
+
+function rollGem(x,y){
+  const table=LUCK[S.luck]; let r=rng()*100, lvl=1;
+  for(let i=0;i<table.length;i++){ if(r<table[i]){lvl=i+1;break;} r-=table[i]; }
+  const color=CKEYS[Math.floor(rng()*CKEYS.length)];
+  return {gem:true,x,y,color,lvl,special:null,cd:0,isNew:true,kills:0,dmg:0};
+}
+
+function tryPlace(x,y){
+  if(isCP(x,y)){ banner('检查点不能放置'); return; }
+  if(!fullPath(x,y)){ banner('不能堵死路线！'); S.pending=null; return; }
+  const g=rollGem(x,y);
+  S.grid[y][x]=g; S.batch.push(g); S.pending=null;
+  S.path=fullPath();
+  burst((x+.5),(y+.5),COLORS[g.color].c,10);
+  if(S.batch.length>=batchSize()||!canPlaceAny()) endBatch();
+}
+function canPlaceAny(){
+  for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++) if(!S.grid[y][x]&&!isCP(x,y)&&fullPath(x,y)) return true;
+  return false;
+}
+function endBatch(){
+  S.selected=null; S.pending=null;
+  if(!S.batch.length){ S.phase='ready'; banner('没有空位了'); return; }
+  S.phase='choose'; banner('选一颗保留，其余变成石头');
+}
+
+function toStone(g){
+  S.grid[g.y][g.x]={stone:true,x:g.x,y:g.y};
+  const i=S.towers.indexOf(g); if(i>=0) S.towers.splice(i,1);
+}
+function finalize(keep){
+  for(const g of S.batch) if(g!==keep) toStone(g);
+  keep.isNew=false; S.towers.push(keep);
+  S.batch=[]; S.selected=keep; S.phase='ready';
+  S.path=fullPath();
+}
+function sameInBatch(g){ return S.batch.filter(b=>b.color===g.color&&b.lvl===g.lvl); }
+function recipesFor(g){
+  const res=[];
+  for(const [key,sp] of Object.entries(SPECIALS)){
+    const idx=sp.recipe.findIndex(([c,l])=>c===g.color&&l===g.lvl);
+    if(idx<0) continue;
+    const used=[g], pool=[...S.towers,...S.batch];
+    let ok=true;
+    sp.recipe.forEach(([c,l],i)=>{
+      if(i===idx||!ok) return;
+      const f=pool.find(p=>!p.special&&!used.includes(p)&&p.color===c&&p.lvl===l);
+      if(f) used.push(f); else ok=false;
+    });
+    if(ok) res.push({key,used});
+  }
+  return res;
+}
+
+function act(a,arg){
+  const g=S.selected;
+  switch(a){
+    case 'keep': finalize(g); break;
+    case 'merge': {
+      const n=sameInBatch(g).length;
+      g.lvl=Math.min(MAX_LV,g.lvl+(n>=4?2:1));
+      finalize(g); burst(g.x+.5,g.y+.5,'#fff',24); banner(`合成成功！${COLORS[g.color].name} Lv${g.lvl}`);
+      break;
+    }
+    case 'recipe': {
+      const r=recipesFor(g).find(r=>r.key===arg); if(!r) break;
+      for(const u of r.used) if(u!==g && !S.batch.includes(u)) toStone(u);
+      g.special=r.key; finalize(g);
+      burst(g.x+.5,g.y+.5,SPECIALS[r.key].c,40); banner(`✨ 合成【${SPECIALS[r.key].name}】`);
+      break;
+    }
+    case 'luck':
+      if(S.luck<5 && S.gold>=LUCK_COST[S.luck]){ S.gold-=LUCK_COST[S.luck]; S.luck++; banner(`运气提升到 ${S.luck} 级`); }
+      break;
+    case 'unstone':
+      if(g&&g.stone&&S.gold>=STONE_COST){ S.gold-=STONE_COST; S.grid[g.y][g.x]=null; S.selected=null; S.path=fullPath(); }
+      break;
+    case 'start': startWave(); break;
+    case 'speed': S.speed = S.speed>=3?1:S.speed+1; break;
+    case 'deselect': S.selected=null; break;
+  }
+  updateUI();
+}
+
+// ================== 波次 ==================
+function waveDef(n){
+  const type=WAVE_TYPES[(n-1)%WAVE_TYPES.length];
+  let hp=(16*Math.pow(1.42,n-1)+10*n)*(S.mod.id==='tough'?1.3:1);
+  const spd=S.mod.id==='greed'?1.25:1, gold=1+Math.floor(n/3);
+  const mk=(o)=>Object.assign({type,hp,speed:1.3*spd,armor:0,gold,gap:0.8,boss:false,r:0.28},o);
+  const q=[];
+  if(type==='normal') for(let i=0;i<10;i++) q.push(mk({}));
+  if(type==='fast') for(let i=0;i<10;i++) q.push(mk({hp:hp*0.6,speed:2.2*spd,gap:0.6,r:0.24}));
+  if(type==='armored') for(let i=0;i<8;i++) q.push(mk({hp:hp*1.2,speed:1.0*spd,armor:0.4,gap:1.0,r:0.32}));
+  if(type==='swarm') for(let i=0;i<18;i++) q.push(mk({hp:hp*0.45,speed:1.5*spd,gap:0.45,r:0.2,gold:Math.max(1,gold-1)}));
+  if(type==='boss'){
+    for(let i=0;i<4;i++) q.push(mk({type:'normal'}));
+    q.push(mk({hp:hp*10,speed:0.8*spd,boss:true,gold:15+n,r:0.42,gap:1.5}));
+  }
+  return {type,q};
+}
+function startWave(){
+  if(S.phase!=='ready') return;
+  const n=S.wave+1, d=waveDef(n);
+  S.spawnQ=d.q; S.spawnT=0; S.phase='wave'; S.selected=null; S.pending=null;
+  S.path=fullPath();
+  banner(`第 ${n} 波 · ${ENEMY_NAME[d.type]}`);
+}
+function spawn(d){
+  const [x,y]=S.path[0];
+  S.enemies.push(Object.assign({},d,{maxhp:d.hp,prog:0,ex:x+.5,ey:y+.5,slowT:0,slowAmt:0,aura:0,poisonT:0,poisonDps:0,breakT:0,burnT:0,burnDps:0,dead:false}));
+}
+function waveEnd(){
+  S.wave++;
+  const bonus=5+S.wave; S.gold+=bonus;
+  if(S.wave===FINAL_WAVE && !S.endless){ S.phase='build'; S.batch=[]; finish(true); return; }
+  S.phase='build'; S.batch=[];
+  banner(`第 ${S.wave} 波完成 +${bonus}💰`);
+  if(!canPlaceAny()) endBatch();
+}
+function score(){ return S.wave*100 + S.kills*2 + (S.wave>=FINAL_WAVE?S.lives*20:0); }
+
+// ================== 战斗 ==================
+function stats(t){
+  if(t.special){ const s=SPECIALS[t.special]; return {dmg:s.dmg,rate:s.rate,range:s.range}; }
+  const b=COLORS[t.color];
+  let dmg=b.dmg*Math.pow(2.4,t.lvl-1), range=b.range+0.25*(t.lvl-1);
+  if(S.mod.id==='ruby'&&t.color==='red') dmg*=2;
+  if(S.mod.id==='frost'&&t.color==='blue') range+=1;
+  return {dmg,rate:b.rate,range};
+}
+function damage(e,d,t,pierce){
+  if(e.dead) return;
+  let m=1;
+  if(e.breakT>0) m*=1.25; else if(e.armor&&!pierce) m*=1-e.armor;
+  d*=m; e.hp-=d; if(t) t.dmg+=d;
+  if(e.hp<=0){
+    e.dead=true; S.kills++; if(t) t.kills++;
+    S.gold+=Math.round(e.gold*(S.mod.id==='greed'?1.6:1));
+    burst(e.ex,e.ey,e.boss?'#ffd23f':'#ff9aa8',e.boss?40:8);
+  }
+}
+function hit(t,e,st){
+  const key=t.special||t.color;
+  let d=st.dmg;
+  if(key==='white'&&Math.random()<0.25) d*=3;
+  if(S.mod.id==='crit'&&Math.random()<0.15) d*=2.5;
+  const col=t.special?SPECIALS[t.special].c:COLORS[t.color].c;
+  S.beams.push({x1:t.x+.5,y1:t.y+.5,x2:e.ex,y2:e.ey,c:col,life:0.12,w:t.special?3:1.5+t.lvl*0.3});
+  if(key==='red'||key==='lava'){
+    const rad=key==='lava'?1.5:0.9, f=key==='lava'?1:0.5;
+    for(const o of S.enemies) if(o!==e&&!o.dead&&Math.hypot(o.ex-e.ex,o.ey-e.ey)<rad) damage(o,d*f,t);
+    if(key==='lava') for(const o of S.enemies) if(Math.hypot(o.ex-e.ex,o.ey-e.ey)<rad){o.burnT=2;o.burnDps=Math.max(o.burnDps,40);}
+    burst(e.ex,e.ey,col,key==='lava'?10:4,0.6);
+  }
+  if(key==='blue'){
+    const amt=Math.min(0.7,0.3+0.05*(t.lvl-1)+(S.mod.id==='frost'?0.15:0));
+    e.slowT=1.5; e.slowAmt=Math.max(e.slowAmt,amt);
+  }
+  if(key==='green'){ e.poisonT=3; e.poisonDps=Math.max(e.poisonDps,st.dmg*1.5); }
+  if(key==='viper'){ e.poisonT=4; e.poisonDps=Math.max(e.poisonDps,70); }
+  if(key==='purple') e.breakT=3;
+  damage(e,d,t);
+}
+function update(dt){
+  // 特效
+  for(const b of S.beams) b.life-=dt;
+  S.beams=S.beams.filter(b=>b.life>0);
+  for(const p of S.parts){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=0.92; p.vy*=0.92; p.life-=dt; }
+  S.parts=S.parts.filter(p=>p.life>0);
+  if(S.phase!=='wave'||S.over) return;
+
+  // 出怪
+  S.spawnT-=dt;
+  if(S.spawnQ.length&&S.spawnT<=0){ const d=S.spawnQ.shift(); spawn(d); S.spawnT=S.spawnQ.length?S.spawnQ[0].gap:0; }
+
+  // 怪物移动
+  const P=S.path, last=P.length-1;
+  for(const e of S.enemies){
+    if(e.dead) continue;
+    if(e.poisonT>0){ e.poisonT-=dt; damage(e,e.poisonDps*dt,null,true); }
+    if(e.burnT>0){ e.burnT-=dt; damage(e,e.burnDps*dt,null,true); }
+    if(e.dead) continue;
+    e.slowT-=dt; e.breakT-=dt; if(e.slowT<=0) e.slowAmt=0;
+    const slow=Math.max(e.slowAmt,e.aura); e.aura=0;
+    e.prog+=e.speed*(1-slow)*dt*(e.boss?1:1);
+    if(e.prog>=last){
+      e.dead=true; S.lives-=e.boss?5:1;
+      banner(`漏怪！ ❤ -${e.boss?5:1}`,700);
+      if(S.lives<=0){ S.lives=0; finish(false); return; }
+      continue;
+    }
+    const i=Math.floor(e.prog), f=e.prog-i, a=P[i], b=P[i+1];
+    e.ex=a[0]+.5+(b[0]-a[0])*f; e.ey=a[1]+.5+(b[1]-a[1])*f;
+  }
+
+  // 宝石攻击
+  for(const t of S.towers){
+    const st=stats(t), cx=t.x+.5, cy=t.y+.5;
+    const inR=S.enemies.filter(e=>!e.dead&&Math.hypot(e.ex-cx,e.ey-cy)<=st.range);
+    if(t.special==='frost') for(const e of inR) e.aura=Math.max(e.aura,0.35);
+    t.cd-=dt;
+    if(t.cd>0||!inR.length) continue;
+    inR.sort((a,b)=>b.prog-a.prog);
+    const key=t.special||t.color;
+    const n = key==='yellow'?3 : key==='frost'?4 : key==='viper'?5 : 1;
+    for(let k=0;k<Math.min(n,inR.length);k++) hit(t,inR[k],st);
+    t.cd=1/st.rate;
+  }
+  S.enemies=S.enemies.filter(e=>!e.dead);
+  if(!S.spawnQ.length&&!S.enemies.length) waveEnd();
+}
+function burst(x,y,c,n,spd=1){
+  for(let i=0;i<n;i++){ const a=Math.random()*6.283, v=(1+Math.random()*3)*spd;
+    S.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life:0.3+Math.random()*0.4}); }
+}
+
+// ================== 渲染 ==================
+const cv=$('#cv'), ctx=cv.getContext('2d'), stage=$('#stage');
+let W=0,H=0,cs=40,ox=0,oy=0,dpr=1,T=0;
+function resize(){
+  const r=stage.getBoundingClientRect(); dpr=Math.min(window.devicePixelRatio||1,2);
+  W=r.width; H=r.height; cv.width=W*dpr; cv.height=H*dpr;
+  cs=Math.floor(Math.min((W-8)/COLS,(H-8)/ROWS)); ox=(W-cs*COLS)/2; oy=(H-cs*ROWS)/2;
+}
+const px = x => ox+x*cs, py = y => oy+y*cs;
+
+function drawGem(cx,cy,r,col,lvl,special,isNew){
+  ctx.save(); ctx.translate(cx,cy);
+  ctx.shadowColor=col; ctx.shadowBlur=special?16:6+lvl*2;
+  if(special){
+    ctx.rotate(T*0.8);
+    ctx.beginPath();
+    for(let i=0;i<12;i++){ const a=i*Math.PI/6, rr=i%2?r*0.5:r; ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr); }
+    ctx.closePath(); ctx.fillStyle=col; ctx.fill();
+    ctx.shadowBlur=0; ctx.fillStyle='rgba(255,255,255,.75)';
+    ctx.beginPath(); ctx.arc(0,0,r*0.25,0,7); ctx.fill();
+  } else {
+    const k=0.55+lvl*0.07;
+    ctx.beginPath(); ctx.moveTo(0,-r); ctx.lineTo(r*k,-r*0.25); ctx.lineTo(r*k*0.7,r*0.8); ctx.lineTo(-r*k*0.7,r*0.8); ctx.lineTo(-r*k,-r*0.25); ctx.closePath();
+    ctx.fillStyle=col; ctx.fill();
+    ctx.shadowBlur=0;
+    ctx.fillStyle='rgba(255,255,255,.45)';
+    ctx.beginPath(); ctx.moveTo(0,-r); ctx.lineTo(r*k,-r*0.25); ctx.lineTo(0,-r*0.05); ctx.lineTo(-r*k,-r*0.25); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='rgba(0,0,0,.18)';
+    ctx.beginPath(); ctx.moveTo(0,-r*0.05); ctx.lineTo(r*k*0.7,r*0.8); ctx.lineTo(0,r*0.8); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  if(!special){
+    ctx.fillStyle='#fff';
+    const s=Math.max(2,r*0.16);
+    for(let i=0;i<lvl;i++) ctx.fillRect(cx-(lvl*s*1.6)/2+i*s*1.6, cy+r*0.95, s, s);
+  }
+  if(isNew){
+    ctx.strokeStyle=`rgba(255,255,255,${0.35+0.35*Math.sin(T*6)})`; ctx.lineWidth=2;
+    ctx.strokeRect(cx-cs/2+2,cy-cs/2+2,cs-4,cs-4);
+  }
+}
+
+function draw(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  // 棋盘
+  for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
+    ctx.fillStyle=(x+y)%2?'#161a2e':'#1a1f36'; ctx.fillRect(px(x),py(y),cs,cs);
+  }
+  if(!S) return;
+  // 路线
+  let path=S.path, preview=false;
+  if(S.pending){ const p=fullPath(S.pending.x,S.pending.y); if(p){path=p;preview=true;} }
+  if(path){
+    ctx.save(); ctx.strokeStyle=preview?'rgba(255,210,63,.55)':'rgba(120,140,255,.28)'; ctx.lineWidth=Math.max(3,cs*0.14); ctx.lineJoin='round'; ctx.lineCap='round';
+    if(S.phase!=='wave') { ctx.setLineDash([cs*0.25,cs*0.2]); ctx.lineDashOffset=-T*cs; }
+    ctx.beginPath(); path.forEach(([x,y],i)=>i?ctx.lineTo(px(x+.5),py(y+.5)):ctx.moveTo(px(x+.5),py(y+.5))); ctx.stroke();
+    ctx.restore();
+  }
+  // 检查点
+  CP.forEach(([x,y],i)=>{
+    ctx.fillStyle=i===0?'#2f7d4f':i===CP.length-1?'#8a2f3f':'#3d4580';
+    ctx.beginPath(); ctx.arc(px(x+.5),py(y+.5),cs*0.38,0,7); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.font=`bold ${cs*0.36}px sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(CP_LABEL[i],px(x+.5),py(y+.52));
+  });
+  // 选中范围
+  const sel=S.selected;
+  if(sel&&sel.gem){
+    const st=stats(sel); ctx.fillStyle='rgba(255,255,255,.06)'; ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(px(sel.x+.5),py(sel.y+.5),st.range*cs,0,7); ctx.fill(); ctx.stroke();
+  }
+  // 格子物体
+  for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
+    const c=S.grid[y][x]; if(!c) continue;
+    if(c.stone){
+      ctx.fillStyle='#454a5f'; roundRect(px(x)+3,py(y)+3,cs-6,cs-6,cs*0.18); ctx.fill();
+      ctx.fillStyle='#5a6079'; roundRect(px(x)+3,py(y)+3,cs-6,(cs-6)*0.45,cs*0.18); ctx.fill();
+    } else {
+      const col=c.special?SPECIALS[c.special].c:COLORS[c.color].c;
+      drawGem(px(x+.5),py(y+.45),cs*0.36,col,c.lvl,c.special,c.isNew);
+    }
+  }
+  if(sel){ ctx.strokeStyle='#fff'; ctx.lineWidth=2.5; ctx.strokeRect(px(sel.x)+1,py(sel.y)+1,cs-2,cs-2); }
+  if(S.pending){
+    ctx.strokeStyle='#ffd23f'; ctx.lineWidth=2.5; ctx.setLineDash([5,4]);
+    ctx.strokeRect(px(S.pending.x)+2,py(S.pending.y)+2,cs-4,cs-4); ctx.setLineDash([]);
+    ctx.fillStyle='rgba(255,210,63,.25)'; ctx.fillRect(px(S.pending.x)+2,py(S.pending.y)+2,cs-4,cs-4);
+  }
+  // 怪物
+  for(const e of S.enemies){
+    const x=px(e.ex), y=py(e.ey), r=cs*e.r;
+    ctx.fillStyle = e.boss?'#ff3860': e.type==='fast'?'#ff9f43': e.type==='armored'?'#9aa3b5': e.type==='swarm'?'#e66bd0':'#f25f6b';
+    ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
+    if(e.armor&&e.breakT<=0){ ctx.strokeStyle='#d6dbe8'; ctx.lineWidth=2; ctx.stroke(); }
+    if(e.breakT>0){ ctx.strokeStyle='#b46bff'; ctx.lineWidth=2; ctx.stroke(); }
+    if(e.slowAmt>0||e.aura>0){ ctx.fillStyle='rgba(77,163,255,.45)'; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); }
+    if(e.poisonT>0){ ctx.fillStyle='#3ddc84'; ctx.beginPath(); ctx.arc(x+r*0.6,y-r*0.6,r*0.3,0,7); ctx.fill(); }
+    if(e.burnT>0){ ctx.fillStyle='#ff8a1a'; ctx.beginPath(); ctx.arc(x-r*0.6,y-r*0.6,r*0.3,0,7); ctx.fill(); }
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(x-r*0.3,y-r*0.15,r*0.18,0,7); ctx.arc(x+r*0.3,y-r*0.15,r*0.18,0,7); ctx.fill();
+    const w=cs*(e.boss?0.9:0.6); ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(x-w/2,y-r-7,w,4);
+    ctx.fillStyle=e.hp/e.maxhp>0.5?'#3ddc84':e.hp/e.maxhp>0.25?'#ffd23f':'#ff4d5e'; ctx.fillRect(x-w/2,y-r-7,w*Math.max(0,e.hp/e.maxhp),4);
+  }
+  // 攻击光束 & 粒子
+  ctx.lineCap='round';
+  for(const b of S.beams){ ctx.globalAlpha=Math.min(1,b.life/0.12); ctx.strokeStyle=b.c; ctx.lineWidth=b.w;
+    ctx.beginPath(); ctx.moveTo(px(b.x1),py(b.y1)); ctx.lineTo(px(b.x2),py(b.y2)); ctx.stroke(); }
+  for(const p of S.parts){ ctx.globalAlpha=Math.min(1,p.life*2.5); ctx.fillStyle=p.c; ctx.fillRect(px(p.x)-2,py(p.y)-2,4,4); }
+  ctx.globalAlpha=1;
+  // 路径长度
+  if(S.path&&S.phase!=='wave'){ ctx.fillStyle='rgba(200,210,255,.6)'; ctx.font='12px sans-serif'; ctx.textAlign='right'; ctx.textBaseline='bottom';
+    ctx.fillText(`路线 ${S.path.length} 格`, px(COLS)-4, py(ROWS)-2); }
+}
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+// ================== 输入 ==================
+cv.addEventListener('pointerdown',ev=>{
+  if(!S||S.over) return;
+  const r=cv.getBoundingClientRect();
+  const gx=Math.floor((ev.clientX-r.left-ox)/cs), gy=Math.floor((ev.clientY-r.top-oy)/cs);
+  if(gx<0||gy<0||gx>=COLS||gy>=ROWS){ S.selected=null; S.pending=null; updateUI(); return; }
+  const c=S.grid[gy][gx];
+  if(S.phase==='build'&&!c){
+    if(S.pending&&S.pending.x===gx&&S.pending.y===gy) tryPlace(gx,gy);
+    else if(isCP(gx,gy)) { S.pending=null; banner('检查点不能放置'); }
+    else { S.pending={x:gx,y:gy}; S.selected=null; if(!fullPath(gx,gy)){ banner('不能堵死路线！'); S.pending=null; } }
+  } else if(c){
+    S.selected=(S.selected===c)?null:c; S.pending=null;
+  } else { S.selected=null; S.pending=null; }
+  updateUI();
+});
+$('#btns').addEventListener('click',ev=>{ const b=ev.target.closest('button'); if(b&&!b.disabled) act(b.dataset.a,b.dataset.arg); });
+
+// ================== 界面 ==================
+let bannerTimer=0;
+function banner(html,ms=1300){ const b=$('#banner'); b.innerHTML=html; b.classList.add('show'); clearTimeout(bannerTimer); bannerTimer=setTimeout(()=>b.classList.remove('show'),ms); }
+function gemInfo(g){
+  if(g.stone) return `<b>石头</b> · 只用来改变路线。花 ${STONE_COST}💰 可以拆除。`;
+  const st=stats(g);
+  const name=g.special?`✨${SPECIALS[g.special].name}`:`${COLORS[g.color].name} Lv${g.lvl}`;
+  const tag=g.special?SPECIALS[g.special].tag:COLORS[g.color].tag;
+  return `<b>${name}</b> · 伤害 ${fmt(st.dmg)} · 攻速 ${st.rate}/秒 · 射程 ${st.range.toFixed(1)} · ${tag}` + (g.isNew?'':` <span class="small">击杀 ${g.kills} · 总伤害 ${fmt(g.dmg)}</span>`);
+}
+function updateUI(){
+  if(!S) return;
+  $('#sWave').textContent=`波 ${S.wave+(S.phase==='wave'?1:0)}/${S.endless?'∞':FINAL_WAVE}`;
+  $('#sLives').textContent=`❤ ${S.lives}`;
+  $('#sGold').textContent=`💰 ${S.gold}`;
+  $('#sLuck').textContent=`🍀 ${S.luck}`;
+  $('#mod').textContent=`${S.daily?'每日挑战 · ':''}【${S.mod.name}】${S.mod.desc}`;
+  const sel=S.selected, B=[]; let msg='';
+  const btn=(a,label,cls='',dis=false,arg='')=>B.push(`<button data-a="${a}" data-arg="${arg}" class="${cls}" ${dis?'disabled':''}>${label}</button>`);
+  const luckBtn=()=>{ if(S.luck<5) btn('luck',`🍀运气+1 (${LUCK_COST[S.luck]}💰)`,'gold',S.gold<LUCK_COST[S.luck]); };
+  const speedBtn=()=>btn('speed',`⏩ ×${S.speed}`);
+
+  if(S.phase==='build'){
+    const left=batchSize()-S.batch.length;
+    if(sel) msg=gemInfo(sel);
+    else msg = S.pending ? '<b>再点一次</b>同一格确认放置（黄线是放置后的新路线）' : `点击空地放宝石，还剩 <b>${left}</b> 颗。用宝石和石头把路线绕长！`;
+    if(sel&&sel.stone) btn('unstone',`拆除石头 (${STONE_COST}💰)`,'warn',S.gold<STONE_COST);
+    luckBtn();
+  } else if(S.phase==='choose'){
+    if(sel&&sel.isNew){
+      msg=gemInfo(sel);
+      btn('keep','保留这颗','main');
+      const n=sameInBatch(sel).length;
+      if(n>=2&&sel.lvl<MAX_LV) btn('merge',`合成 → Lv${Math.min(MAX_LV,sel.lvl+(n>=4?2:1))}`,'main');
+      for(const r of recipesFor(sel)) btn('recipe',`✨${SPECIALS[r.key].name}`,'gold',false,r.key);
+    } else {
+      msg = sel ? gemInfo(sel)+'<br>' : '';
+      msg += '点一颗<b>闪烁的新宝石</b>：保留它，其余变石头。两颗相同可合成升级！';
+    }
+  } else if(S.phase==='ready'){
+    msg = sel ? gemInfo(sel) : '准备就绪！可以拆石头调整路线，或者升级运气。';
+    btn('start',`▶ 开始第 ${S.wave+1} 波`,'main');
+    if(sel&&sel.stone) btn('unstone',`拆除 (${STONE_COST}💰)`,'warn',S.gold<STONE_COST);
+    luckBtn();
+  } else if(S.phase==='wave'){
+    msg = sel ? gemInfo(sel) : `第 ${S.wave+1} 波进行中… 剩余 ${S.spawnQ.length+S.enemies.length} 只`;
+    speedBtn();
+  }
+  $('#msg').innerHTML=msg; $('#btns').innerHTML=B.join('');
+}
+
+// ================== 菜单 / 结算 ==================
+function bestKey(daily){ return daily?`gemmaze_daily_${today()}`:'gemmaze_best'; }
+function getBest(daily){ return +(localStorage.getItem(bestKey(daily))||0); }
+function showOverlay(html){ $('#card').innerHTML=html; $('#overlay').classList.remove('hide'); }
+function hideOverlay(){ $('#overlay').classList.add('hide'); }
+function menu(){
+  showOverlay(`<h1>宝石迷宫</h1><div class="small">摆迷宫 · 赌宝石 · 合成神器</div>
+  <p>① 每回合在空地放 4 颗<b>随机宝石</b>，怪物会绕开它们走。<br>
+  ② 放完后<b>只能保留 1 颗</b>，其余变成石头，石头也能挡路。<br>
+  ③ 两颗同色同级的新宝石可以<b>合成升级</b>；集齐特定组合还能做出<b>特殊宝石</b>。<br>
+  ④ 怪物要依次经过 起→1→2→终，路线越长越好打。撑过 ${FINAL_WAVE} 波就通关！</p>
+  <p class="small">配方：熔岩核心＝红2+黄2+白1 ｜ 寒霜之心＝蓝2+白2+紫1 ｜ 毒蛇之牙＝绿2+紫2+红1</p>
+  <div class="btncol"><button class="main" id="bRand">随机开局</button><button id="bDaily">每日挑战（今日最佳 ${getBest(true)}）</button></div>
+  <div class="small" style="margin-top:10px">历史最佳：${getBest(false)}</div>`);
+  $('#bRand').onclick=()=>newGame(false); $('#bDaily').onclick=()=>newGame(true);
+}
+function finish(win){
+  const sc=score(), k=bestKey(S.daily), best=Math.max(getBest(S.daily),sc);
+  localStorage.setItem(k,best);
+  if(!win) S.over=true;
+  showOverlay(`<h2>${win?'🎉 通关！':'💥 防线失守'}</h2>
+    <div style="font-size:15px;line-height:1.8">坚持了 <b>${S.wave}</b> 波 · 击杀 <b>${S.kills}</b><br>得分 <b style="font-size:22px">${sc}</b><br><span class="small">${S.daily?'今日':'历史'}最佳 ${best}</span></div>
+    <div class="btncol">${win?'<button class="main" id="bEndless">继续无尽模式</button>':''}<button ${win?'':'class="main"'} id="bAgain">再来一局</button><button id="bMenu">返回菜单</button></div>`);
+  if(win) $('#bEndless').onclick=()=>{ S.endless=true; hideOverlay(); updateUI(); };
+  $('#bAgain').onclick=()=>newGame(S.daily); $('#bMenu').onclick=menu;
+}
+
+// ================== 主循环 ==================
+let lastT=performance.now(), uiT=0;
+function loop(now){
+  const raw=Math.min(0.1,(now-lastT)/1000); lastT=now; T+=raw;
+  if(S&&$('#overlay').classList.contains('hide')){
+    const total=raw*S.speed, steps=Math.ceil(total/(1/60));
+    const wasWave=S.phase==='wave';
+    for(let i=0;i<steps;i++) update(total/steps);
+    uiT+=raw;
+    if(wasWave&&(uiT>0.25||S.phase!=='wave')){ uiT=0; updateUI(); }
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+window.addEventListener('resize',resize);
+resize(); menu(); requestAnimationFrame(loop);
+window.__game={get S(){return S}, newGame, act, update, tryPlace, fullPath, startWave};
+</script>
+</body>
+</html>
