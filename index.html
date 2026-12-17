@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>宝石迷宫</title>
+<meta name="claude:search" content="宝石迷宫是一款竖屏手机网页塔防小游戏。玩家每回合在格子地图上放置随机宝石，只保留一颗，其余变成石头，用来把怪物的路线绕成迷宫；同色宝石可合成升级，集齐配方可做出特殊宝石。深色背景、发光几何宝石，支持每日挑战与无尽模式。类似迷宫塔防、Maze TD 类玩法。">
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
   html,body{margin:0;height:100%;background:#0d0f1c;color:#e9ecff;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden;touch-action:none}
@@ -546,7 +547,7 @@ function updateUI(){
 
 // ================== 菜单 / 结算 ==================
 function bestKey(daily){ return daily?`gemmaze_daily_${today()}`:'gemmaze_best'; }
-function getBest(daily){ return +(localStorage.getItem(bestKey(daily))||0); }
+function getBest(daily){ try{ return +(localStorage.getItem(bestKey(daily))||0); }catch(e){ return 0; } }
 function showOverlay(html){ $('#card').innerHTML=html; $('#overlay').classList.remove('hide'); }
 function hideOverlay(){ $('#overlay').classList.add('hide'); }
 function menu(){
@@ -562,7 +563,7 @@ function menu(){
 }
 function finish(win){
   const sc=score(), k=bestKey(S.daily), best=Math.max(getBest(S.daily),sc);
-  localStorage.setItem(k,best);
+  try{ localStorage.setItem(k,best); }catch(e){}
   if(!win) S.over=true;
   showOverlay(`<h2>${win?'🎉 通关！':'💥 防线失守'}</h2>
     <div style="font-size:15px;line-height:1.8">坚持了 <b>${S.wave}</b> 波 · 击杀 <b>${S.kills}</b><br>得分 <b style="font-size:22px">${sc}</b><br><span class="small">${S.daily?'今日':'历史'}最佳 ${best}</span></div>
