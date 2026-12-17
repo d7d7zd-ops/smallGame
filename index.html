@@ -3,567 +3,738 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#0d0f1c">
+<meta name="theme-color" content="#0b0e1c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>宝石迷宫</title>
-<meta name="claude:search" content="宝石迷宫是一款竖屏手机网页塔防小游戏。玩家每回合在格子地图上放置随机宝石，只保留一颗，其余变成石头，用来把怪物的路线绕成迷宫；同色宝石可合成升级，集齐配方可做出特殊宝石。深色背景、发光几何宝石，支持每日挑战与无尽模式。类似迷宫塔防、Maze TD 类玩法。">
+<meta name="claude:search" content="宝石迷宫是一款竖屏手机网页 3D 塔防小游戏。底部每次给出三张元素塔卡牌三选一，放下后进入冷却；三个相连的同类同级塔会自动合成更高级的塔，三种不同元素相连还能合成七种组合塔。塔会挡路，玩家用塔把怪物路线摆成迷宫。类似三消加迷宫塔防的玩法。">
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-  html,body{margin:0;height:100%;background:#0d0f1c;color:#e9ecff;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden;touch-action:none}
-  #app{display:flex;flex-direction:column;height:100%;max-width:520px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-  #top{display:flex;align-items:center;gap:6px;padding:8px 10px 4px;font-size:14px;flex-wrap:wrap}
-  .stat{background:#1a1e33;border-radius:8px;padding:4px 8px;white-space:nowrap}
-  #mod{background:#2a1f45;color:#d9c2ff;font-size:12px;flex:1;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;border-radius:8px;padding:5px 8px}
+  html,body{margin:0;height:100%;background:#0b0e1c;color:#e9ecff;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden;touch-action:none}
+  #app{display:flex;flex-direction:column;height:100%;max-width:560px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  #top{display:flex;align-items:center;gap:5px;padding:8px 8px 4px;font-size:14px}
+  .stat{background:#181d38;border-radius:8px;padding:5px 8px;white-space:nowrap}
+  #sWave{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .ib{flex:none;min-width:0;padding:5px 9px;font-size:14px;border-radius:8px;background:#262d58}
   #stage{flex:1;position:relative;min-height:0}
-  #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-  #banner{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);background:rgba(10,12,25,.85);border:1px solid #3b4170;padding:10px 18px;border-radius:12px;font-size:16px;font-weight:600;pointer-events:none;opacity:0;transition:opacity .25s;text-align:center;white-space:nowrap}
+  #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+  #banner{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);background:rgba(10,12,25,.86);border:1px solid #3b4170;padding:10px 18px;border-radius:12px;font-size:16px;font-weight:600;pointer-events:none;opacity:0;transition:opacity .25s;text-align:center;white-space:nowrap}
   #banner.show{opacity:1}
-  #panel{padding:6px 10px 10px;min-height:118px}
-  #msg{font-size:13.5px;line-height:1.45;min-height:40px;color:#c7cdf5;margin-bottom:6px}
-  #msg b{color:#fff}
-  #btns{display:flex;gap:6px;flex-wrap:wrap}
-  button{font:inherit;font-size:14px;font-weight:600;border:0;border-radius:10px;padding:10px 12px;background:#2c3360;color:#fff;flex:1 1 auto;min-width:84px}
-  button:active{transform:scale(.97)}
+  #hint{position:absolute;left:8px;right:8px;bottom:6px;font-size:13px;color:#c7cdf5;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000}
+  #info{position:absolute;left:8px;right:8px;bottom:6px;background:rgba(17,21,44,.94);border:1px solid #3b4170;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.5;display:none}
+  #info.show{display:block}
+  #info .row{display:flex;gap:6px;margin-top:8px}
+  #mod{font-size:12px;color:#d9c2ff;text-align:center;padding:0 8px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #tray{display:flex;gap:6px;padding:6px 8px 10px;align-items:stretch}
+  #cards{flex:1;display:flex;gap:6px;position:relative;min-width:0}
+  .card{flex:1;min-width:0;background:#171c38;border:2px solid #2b3366;border-radius:12px;padding:8px 4px 7px;text-align:center;position:relative;transition:transform .12s,border-color .12s}
+  .card.sel{border-color:#fff;transform:translateY(-6px);box-shadow:0 6px 18px rgba(0,0,0,.5)}
+  .card .orb{width:40px;height:40px;border-radius:50%;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#111;box-shadow:0 0 14px currentColor}
+  .card .nm{font-size:13px;font-weight:700;color:#fff}
+  .card .ds{font-size:11px;color:#9aa3d6;line-height:1.3;margin-top:2px}
+  .card .lv{position:absolute;top:4px;right:6px;font-size:11px;font-weight:700;color:#ffd23f}
+  #cool{position:absolute;inset:0;border-radius:12px;background:rgba(11,14,28,.82);display:none;align-items:center;justify-content:center;flex-direction:column;gap:6px;font-size:14px;color:#c7cdf5}
+  #cool.show{display:flex}
+  #coolbar{width:70%;height:6px;border-radius:3px;background:#262d58;overflow:hidden}
+  #coolfill{height:100%;background:linear-gradient(90deg,#6c5cff,#3fa0ff);width:0}
+  #side{display:flex;flex-direction:column;gap:6px;width:74px;flex:none}
+  button{font:inherit;font-size:13px;font-weight:600;border:0;border-radius:10px;padding:8px 6px;background:#2c3360;color:#fff;min-height:44px}
+  button:active{transform:scale(.96)}
   button.main{background:linear-gradient(135deg,#6c5cff,#3fa0ff)}
   button.warn{background:#5a2c3e}
   button.gold{background:#5c4a17}
   button:disabled{opacity:.4}
-  #overlay{position:fixed;inset:0;background:rgba(6,7,15,.88);display:flex;align-items:center;justify-content:center;z-index:9;padding:20px}
+  #side button{flex:1;padding:4px;line-height:1.25}
+  #overlay{position:fixed;inset:0;background:rgba(6,7,15,.9);display:flex;align-items:center;justify-content:center;z-index:9;padding:16px}
   #overlay.hide{display:none}
-  .card{background:#151935;border:1px solid #333a6b;border-radius:18px;padding:22px 20px;max-width:380px;width:100%;text-align:center}
-  .card h1{margin:0 0 4px;font-size:30px;letter-spacing:4px;background:linear-gradient(90deg,#ff4d5e,#ffd23f,#3ddc84,#4da3ff,#b46bff);-webkit-background-clip:text;background-clip:text;color:transparent}
-  .card h2{margin:0 0 8px}
-  .card p{font-size:13.5px;color:#b9c0ea;line-height:1.6;text-align:left;margin:10px 0}
-  .card .btncol{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+  .panel{background:#151935;border:1px solid #333a6b;border-radius:18px;padding:20px 18px;max-width:400px;width:100%;max-height:92vh;overflow-y:auto;text-align:center;touch-action:pan-y}
+  .panel h1{margin:0 0 4px;font-size:32px;letter-spacing:4px;background:linear-gradient(90deg,#ff5a3c,#ffe04a,#7dffb0,#6ad1ff,#a35cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .panel h2{margin:0 0 8px}
+  .panel h3{margin:14px 0 6px;font-size:15px;text-align:left}
+  .panel p{font-size:13.5px;color:#b9c0ea;line-height:1.65;text-align:left;margin:8px 0}
+  .btncol{display:flex;flex-direction:column;gap:8px;margin-top:14px}
   .small{font-size:12px;color:#8a92c4}
+  .chip{display:inline-block;padding:1px 7px;border-radius:9px;font-weight:700;color:#111;font-size:12px;margin:0 1px}
+  .list{text-align:left;font-size:13px;line-height:1.5}
+  .list div{padding:5px 0;border-bottom:1px solid #252b52}
 </style>
 </head>
 <body>
 <div id="app">
   <div id="top">
-    <span class="stat" id="sWave">波 0/15</span>
+    <span class="stat" id="sWave">第 1 波</span>
     <span class="stat" id="sLives">❤ 20</span>
     <span class="stat" id="sGold">💰 0</span>
-    <span class="stat" id="sLuck">🍀 0</span>
-    <span id="mod"></span>
+    <button class="ib" id="bSpeed">×1</button>
+    <button class="ib" id="bBook">📖</button>
   </div>
-  <div id="stage"><canvas id="cv"></canvas><div id="banner"></div></div>
-  <div id="panel"><div id="msg"></div><div id="btns"></div></div>
+  <div id="mod"></div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="banner"></div>
+    <div id="hint"></div>
+    <div id="info"></div>
+  </div>
+  <div id="tray">
+    <div id="cards"></div>
+    <div id="side">
+      <button id="bWave" class="main">开战</button>
+      <button id="bReroll" class="gold">刷新<br>10💰</button>
+    </div>
+  </div>
 </div>
-<div id="overlay"><div class="card" id="card"></div></div>
+<div id="overlay"><div class="panel" id="pnl"></div></div>
 
+<script src="lib/three.min.js"></script>
 <script>
 'use strict';
-// ================== 配置 ==================
-const COLS = 9, ROWS = 13, FINAL_WAVE = 15;
-const CP = [[4,0],[1,4],[7,8],[4,12]];          // 起点 → 检查点1 → 检查点2 → 终点
+{
+// ======================= 配置 =======================
+const COLS = 9, ROWS = 13, FINAL_WAVE = 15, MAX_LV = 5, LV_MULT = 3.2;
+const CP = [[4,0],[1,4],[7,8],[4,12]];
 const CP_LABEL = ['起','1','2','终'];
-const COLORS = {
-  red:    {name:'红宝石', c:'#ff4d5e', dmg:8, rate:1.0, range:2.5, tag:'溅射'},
-  blue:   {name:'蓝宝石', c:'#4da3ff', dmg:5, rate:1.2, range:2.5, tag:'减速'},
-  green:  {name:'绿宝石', c:'#3ddc84', dmg:4, rate:1.0, range:2.5, tag:'剧毒(无视护甲)'},
-  yellow: {name:'黄宝石', c:'#ffd23f', dmg:5, rate:1.0, range:2.5, tag:'同时攻击3个'},
-  purple: {name:'紫宝石', c:'#b46bff', dmg:7, rate:0.8, range:3.5, tag:'远程·破甲'},
-  white:  {name:'白钻',   c:'#e8f4ff', dmg:6, rate:1.6, range:2.2, tag:'25%暴击×3'},
+const ELEM = {
+  fire:    {name:'烈焰塔', ch:'火', color:0xff5a3c, dmg:10, rate:1.0, range:2.5, splash:0.9, splashF:0.6, desc:'范围溅射'},
+  ice:     {name:'寒冰塔', ch:'冰', color:0x6ad1ff, dmg:5,  rate:1.0, range:2.5, slow:0.35, desc:'减速 35%'},
+  thunder: {name:'雷电塔', ch:'雷', color:0xffe04a, dmg:8,  rate:0.9, range:2.6, chain:2, desc:'闪电弹射 2 次'},
+  wind:    {name:'疾风塔', ch:'风', color:0x7dffb0, dmg:4,  rate:2.6, range:2.3, targets:2, desc:'超快攻速，打 2 个'},
+  earth:   {name:'岩石塔', ch:'岩', color:0xc08a4a, dmg:24, rate:0.5, range:2.0, stunChance:0.25, stun:0.7, desc:'重击，25% 眩晕'},
+  poison:  {name:'剧毒塔', ch:'毒', color:0xa35cff, dmg:3,  rate:1.0, range:2.5, poison:9, poisonT:4, desc:'持续毒伤，无视护甲'},
+  light:   {name:'圣光塔', ch:'光', color:0xfff3c4, dmg:9,  rate:0.8, range:3.6, pierce:true, vuln:0.2, desc:'超远射程，易伤 20%'},
 };
-const CKEYS = Object.keys(COLORS);
-const SPECIALS = {
-  lava:  {name:'熔岩核心', c:'#ff8a1a', dmg:130, rate:1.0, range:3.2, tag:'大范围溅射+灼烧', recipe:[['red',2],['yellow',2],['white',1]]},
-  frost: {name:'寒霜之心', c:'#8ff0ff', dmg:70,  rate:1.3, range:3.2, tag:'寒冰光环+攻击4个', recipe:[['blue',2],['white',2],['purple',1]]},
-  viper: {name:'毒蛇之牙', c:'#b4ff3d', dmg:55,  rate:1.1, range:3.2, tag:'攻击5个+猛毒', recipe:[['green',2],['purple',2],['red',1]]},
+const EKEYS = Object.keys(ELEM);
+const COMBO = {
+  steam:   {name:'蒸汽炮', from:['fire','ice','wind'],      color:0xe6f0ff, dmg:38, rate:0.8, range:2.8, splash:1.4, splashF:1, slow:0.3, desc:'大范围爆炸并减速'},
+  storm:   {name:'雷暴塔', from:['thunder','wind','ice'],   color:0x8fa8ff, dmg:20, rate:1.3, range:3.0, chain:5, slow:0.25, desc:'闪电弹射 5 次并减速'},
+  lava:    {name:'熔岩塔', from:['fire','earth','poison'],  color:0xff8a1a, dmg:45, rate:0.7, range:2.6, splash:1.2, splashF:1, burn:25, burnT:3, desc:'溅射并留下灼烧'},
+  plague:  {name:'瘟疫塔', from:['poison','wind','earth'],  color:0x8cff3a, dmg:10, rate:1.5, range:3.0, targets:3, poison:30, poisonT:5, spread:true, desc:'毒 3 个目标，死亡时传染'},
+  holy:    {name:'天罚塔', from:['light','fire','thunder'], color:0xffd24a, dmg:85, rate:0.6, range:4.0, beam:true, pierce:true, desc:'穿透光束，贯穿整条线'},
+  crystal: {name:'晶棱塔', from:['light','ice','earth'],    color:0xb6f3ff, dmg:48, rate:0.9, range:3.2, crit:0.35, critX:3, stun:0.8, desc:'35% 暴击×3，暴击眩晕'},
+  void:    {name:'虚空塔', from:['light','poison','thunder'],color:0x7a3cff, dmg:20, rate:1.0, range:3.2, targets:2, aura:0.35, pierce:true, desc:'范围内敌人受伤 +35%'},
 };
-const LUCK = [[70,25,5,0,0],[50,35,13,2,0],[35,37,22,6,0],[20,35,30,13,2],[10,30,33,20,7],[5,20,35,28,12]];
-const LUCK_COST = [30,60,100,150,220];
-const STONE_COST = 10, MAX_LV = 6;
+const DEF = k => ELEM[k] || COMBO[k];
+const POOL = [[100,0,0],[80,20,0],[64,30,6],[50,38,12],[36,44,20]];
+const POOL_COST = [40,80,140,220];
+const REROLL_COST = 10;
 const MODS = [
-  {id:'ruby',  name:'赤焰', desc:'红宝石伤害 ×2'},
+  {id:'fire',  name:'烈焰', desc:'火元素塔伤害 ×2'},
   {id:'greed', name:'贪婪', desc:'怪物速度 +25%，金币 +60%'},
-  {id:'extra', name:'丰收', desc:'每回合多放 1 颗宝石'},
-  {id:'crit',  name:'锋锐', desc:'所有宝石 15% 几率暴击 ×2.5'},
+  {id:'quick', name:'急速', desc:'选卡冷却 -35%'},
+  {id:'crit',  name:'锋锐', desc:'所有塔 15% 几率暴击 ×2.5'},
   {id:'tough', name:'坚韧', desc:'怪物生命 +30%，初始生命 +10'},
-  {id:'lucky', name:'幸运', desc:'初始运气 +1'},
-  {id:'frost', name:'寒冬', desc:'蓝宝石减速更强，射程 +1'},
+  {id:'lucky', name:'幸运', desc:'卡池等级 +1'},
+  {id:'winter',name:'寒冬', desc:'所有减速效果 +15%'},
 ];
 const WAVE_TYPES = ['normal','normal','fast','armored','boss','swarm','normal','fast','armored','boss','swarm','fast','armored','swarm','boss'];
 const ENEMY_NAME = {normal:'步行者', fast:'疾行者', armored:'铁甲兽', swarm:'虫群', boss:'首领'};
+const hex = c => '#'+c.toString(16).padStart(6,'0');
 
-// ================== 工具 ==================
+// ======================= 工具 =======================
 const $ = s => document.querySelector(s);
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function today(){const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();}
 const isCP = (x,y) => CP.some(c=>c[0]===x&&c[1]===y);
-const fmt = n => n>=10000 ? (n/1000).toFixed(1)+'k' : Math.round(n);
-
+const fmt = n => n>=10000 ? (n/1000).toFixed(1)+'k' : n>=100 ? Math.round(n) : (Math.round(n*10)/10);
+const inB = (x,y) => x>=0&&y>=0&&x<COLS&&y<ROWS;
+const D4 = [[0,1],[1,0],[-1,0],[0,-1]];
 let rng = Math.random, S = null;
 
-// ================== 寻路 ==================
-function bfs(sx,sy,tx,ty,blocked){
-  const N=COLS*ROWS, prev=new Int16Array(N).fill(-1), seen=new Uint8Array(N);
-  const s=sy*COLS+sx, t=ty*COLS+tx, q=[s]; seen[s]=1;
+// ======================= 寻路（流场） =======================
+function field(tx,ty,blocked){
+  const f=new Int16Array(COLS*ROWS).fill(-1), q=[ty*COLS+tx]; f[q[0]]=0;
   for(let h=0;h<q.length;h++){
-    const c=q[h]; if(c===t) break;
-    const x=c%COLS, y=(c/COLS)|0;
-    for(const [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]]){
-      const nx=x+dx, ny=y+dy;
-      if(nx<0||ny<0||nx>=COLS||ny>=ROWS) continue;
-      const n=ny*COLS+nx;
-      if(seen[n]||blocked(nx,ny)) continue;
-      seen[n]=1; prev[n]=c; q.push(n);
-    }
+    const c=q[h], x=c%COLS, y=(c/COLS)|0;
+    for(const [dx,dy] of D4){ const nx=x+dx, ny=y+dy; if(!inB(nx,ny)) continue; const n=ny*COLS+nx;
+      if(f[n]>=0||blocked(nx,ny)) continue; f[n]=f[c]+1; q.push(n); }
   }
-  if(!seen[t]) return null;
-  const p=[]; for(let c=t;c!==-1;c=prev[c]) p.push([c%COLS,(c/COLS)|0]);
-  return p.reverse();
+  return f;
 }
-function fullPath(bx=-1,by=-1){
-  const blocked=(x,y)=>!!S.grid[y][x]||(x===bx&&y===by);
-  let all=[];
-  for(let i=0;i<CP.length-1;i++){
-    const seg=bfs(CP[i][0],CP[i][1],CP[i+1][0],CP[i+1][1],blocked);
-    if(!seg) return null;
-    all=all.concat(i?seg.slice(1):seg);
-  }
-  return all;
+// 返回 {F:[null,f1,f2,f3], tail, path} 或 null（被堵死）
+function computeNav(bx=-1,by=-1){
+  const blocked=(x,y)=>(x===bx&&y===by)||!!S.grid[y][x];
+  const F=[null];
+  for(let k=1;k<CP.length;k++){ const f=field(CP[k][0],CP[k][1],blocked); if(f[CP[k-1][1]*COLS+CP[k-1][0]]<0) return null; F.push(f); }
+  for(const e of S.enemies){ const c=e.cy*COLS+e.cx; if(F[e.seg][c]<0) return null; }
+  const tail=[0,0,0,0];
+  for(let k=CP.length-2;k>=1;k--) tail[k]=tail[k+1]+F[k+1][CP[k][1]*COLS+CP[k][0]];
+  // 追踪显示路径
+  const path=[[CP[0][0],CP[0][1]]]; let cx=CP[0][0], cy=CP[0][1];
+  for(let k=1;k<CP.length;k++){ let g=0;
+    while(!(cx===CP[k][0]&&cy===CP[k][1])&&g++<200){ const n=stepFrom(F[k],cx,cy,-9,-9); cx=n[0]; cy=n[1]; path.push(n); } }
+  return {F,tail,path};
+}
+function stepFrom(f,x,y,px,py){
+  const cur=f[y*COLS+x]; let best=null, bv=1e9;
+  for(const [dx,dy] of D4){ const nx=x+dx, ny=y+dy; if(!inB(nx,ny)) continue; const v=f[ny*COLS+nx]; if(v<0) continue;
+    let s=v*10; if(nx-x===x-px&&ny-y===y-py) s-=1; // 倾向直行
+    if(v<cur&&s<bv){bv=s;best=[nx,ny];} }
+  if(!best) for(const [dx,dy] of D4){ const nx=x+dx, ny=y+dy; if(!inB(nx,ny)) continue; const v=f[ny*COLS+nx]; if(v>=0&&v<bv){bv=v;best=[nx,ny];} }
+  return best||[x,y];
 }
 
-// ================== 游戏状态 ==================
+// ======================= three.js 场景 =======================
+const cv=$('#cv'), stage=$('#stage');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0b0e1c);
+scene.fog=new THREE.Fog(0x0b0e1c,18,40);
+const camera=new THREE.PerspectiveCamera(42,1,0.1,100);
+scene.add(new THREE.HemisphereLight(0x9fb2ff,0x1a1020,0.9));
+const sun=new THREE.DirectionalLight(0xffffff,1.6); sun.position.set(4,12,7); sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024); Object.assign(sun.shadow.camera,{left:-8,right:8,top:9,bottom:-9,near:1,far:30});
+scene.add(sun);
+const wx = x => x-COLS/2+0.5, wz = y => y-ROWS/2+0.5;
+
+// 发光贴图
+function glowTex(){ const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d');
+  const r=g.createRadialGradient(32,32,0,32,32,32); r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(0.3,'rgba(255,255,255,.55)'); r.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=r; g.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); }
+const GLOW=glowTex();
+function textSprite(txt,bg){ const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
+  g.fillStyle=bg; g.beginPath(); g.arc(64,64,58,0,7); g.fill(); g.fillStyle='#fff'; g.font='bold 70px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(txt,64,68);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false})); s.renderOrder=5; return s; }
+
+// 底座与地块
+const slab=new THREE.Mesh(new THREE.BoxGeometry(COLS+0.6,0.5,ROWS+0.6),new THREE.MeshStandardMaterial({color:0x12162c,roughness:0.9}));
+slab.position.y=-0.42; slab.receiveShadow=true; scene.add(slab);
+const tiles=new THREE.InstancedMesh(new THREE.BoxGeometry(0.94,0.16,0.94),new THREE.MeshStandardMaterial({roughness:0.8}),COLS*ROWS);
+tiles.receiveShadow=true;
+{ const m=new THREE.Matrix4(); for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){ m.makeTranslation(wx(x),-0.08,wz(y)); tiles.setMatrixAt(y*COLS+x,m); tiles.setColorAt(y*COLS+x,new THREE.Color(0)); } }
+scene.add(tiles);
+CP.forEach(([x,y],i)=>{
+  const col=i===0?0x2f9d5f:i===CP.length-1?0xc23a52:0x4b56b0;
+  const pad=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.44,0.08,24),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:0.5}));
+  pad.position.set(wx(x),0.04,wz(y)); scene.add(pad);
+  const s=textSprite(CP_LABEL[i],hex(col)); s.scale.set(0.55,0.55,1); s.position.set(wx(x),0.55,wz(y)); scene.add(s);
+});
+
+// 共享几何体
+const G = {
+  fire:new THREE.OctahedronGeometry(0.24), ice:new THREE.IcosahedronGeometry(0.25,0), thunder:new THREE.TetrahedronGeometry(0.3),
+  wind:new THREE.TorusGeometry(0.19,0.07,8,24), earth:new THREE.DodecahedronGeometry(0.25), poison:new THREE.SphereGeometry(0.21,16,12),
+  light:new THREE.OctahedronGeometry(0.26,0),
+  steam:new THREE.IcosahedronGeometry(0.3,1), storm:new THREE.OctahedronGeometry(0.32,0), lava:new THREE.DodecahedronGeometry(0.31),
+  plague:new THREE.SphereGeometry(0.27,10,8), holy:new THREE.ConeGeometry(0.26,0.62,6), crystal:new THREE.IcosahedronGeometry(0.31,0),
+  void:new THREE.TorusKnotGeometry(0.17,0.06,64,8),
+  ped:new THREE.CylinderGeometry(0.36,0.42,0.22,8), ring:new THREE.TorusGeometry(0.33,0.035,6,24), pip:new THREE.BoxGeometry(0.08,0.08,0.08),
+  orbit:new THREE.SphereGeometry(0.07,8,6),
+};
+const MAT={}; const mat=(k,c,em=0.55)=>MAT[k]||(MAT[k]=new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:em,roughness:0.3,metalness:0.2,flatShading:true}));
+const pedMat=new THREE.MeshStandardMaterial({color:0x2a3052,roughness:0.7}), pipMat=new THREE.MeshStandardMaterial({color:0xffd23f,emissive:0xffb000,emissiveIntensity:0.6});
+
+function buildTowerMesh(key,lvl,ghost=false){
+  const d=DEF(key), g=new THREE.Group();
+  const ped=new THREE.Mesh(G.ped,ghost?ghostMat(0x888888):pedMat); ped.position.y=0.11; ped.castShadow=!ghost; g.add(ped);
+  const ring=new THREE.Mesh(G.ring,ghost?ghostMat(d.color):mat('r'+key,d.color,1)); ring.rotation.x=Math.PI/2; ring.position.y=0.22; g.add(ring);
+  for(let i=0;i<lvl;i++){ const p=new THREE.Mesh(G.pip,pipMat); const a=-Math.PI/2+(i-(lvl-1)/2)*0.38; p.position.set(Math.cos(a)*0.4,0.13,-Math.sin(a)*0.4+0.0); p.position.z=Math.abs(p.position.z); g.add(p); }
+  const core=new THREE.Mesh(G[key],ghost?ghostMat(d.color):mat(key,d.color)); core.castShadow=!ghost;
+  core.position.y=0.62; const s=1.0+lvl*0.12; core.scale.set(s,s,s); if(key==='fire') core.scale.y*=1.5;
+  g.add(core);
+  if(COMBO[key]){ COMBO[key].from.forEach((e,i)=>{ const o=new THREE.Mesh(G.orbit,mat(e,ELEM[e].color)); o.userData.a=i*Math.PI*2/3; g.add(o); core.userData.orbits=(core.userData.orbits||[]).concat(o); }); }
+  if(!ghost){ const gl=new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW,color:d.color,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:0.55}));
+    gl.scale.set(1.1+lvl*0.12,1.1+lvl*0.12,1); gl.position.y=0.62; g.add(gl); }
+  g.userData.core=core;
+  return g;
+}
+const GM={}; function ghostMat(c){ return GM[c]||(GM[c]=new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.45,depthWrite:false})); }
+
+// 敌人几何体
+const EG={ normal:new THREE.SphereGeometry(0.26,16,12), fast:new THREE.ConeGeometry(0.2,0.5,10), armored:new THREE.BoxGeometry(0.46,0.4,0.46),
+  swarm:new THREE.SphereGeometry(0.17,10,8), boss:new THREE.IcosahedronGeometry(0.44,0) };
+const ECOL={normal:0xf25f6b, fast:0xff9f43, armored:0x9aa3b5, swarm:0xe66bd0, boss:0xff2050};
+const eyeGeo=new THREE.SphereGeometry(0.055,8,6), eyeMat=new THREE.MeshBasicMaterial({color:0xffffff});
+const barBg=new THREE.SpriteMaterial({color:0x000000,opacity:0.6,transparent:true,depthTest:false});
+
+// 特效池
+const FX={tracers:[],lines:[],rings:[],parts:[],beams:[]};
+const tracerPool=[], linePool=[], ringPool=[], partPool=[], beamPool=[];
+function getTracer(c){ let s=tracerPool.pop(); if(!s){ s=new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false})); scene.add(s);} s.visible=true; s.material.color.setHex(c); return s; }
+function getLine(){ let l=linePool.pop(); if(!l){ l=new THREE.Line(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(18),3)),new THREE.LineBasicMaterial({transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})); scene.add(l);} l.visible=true; return l; }
+function getRing(){ let r=ringPool.pop(); if(!r){ r=new THREE.Mesh(new THREE.RingGeometry(0.85,1,32),new THREE.MeshBasicMaterial({transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide})); r.rotation.x=-Math.PI/2; scene.add(r);} r.visible=true; return r; }
+function getPart(c){ let p=partPool.pop(); if(!p){ p=new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false})); scene.add(p);} p.visible=true; p.material.color.setHex(c); return p; }
+function getBeam(){ let b=beamPool.pop(); if(!b){ b=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,1,8,1,true),new THREE.MeshBasicMaterial({transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})); scene.add(b);} b.visible=true; return b; }
+
+function fxTracer(x1,y1,x2,y2,c){ const s=getTracer(c); s.scale.set(0.35,0.35,1); FX.tracers.push({s,x1,y1,x2,y2,t:0,d:0.14}); }
+function fxLine(pts,c){ const l=getLine(); const a=l.geometry.attributes.position; const n=Math.min(6,pts.length);
+  for(let i=0;i<6;i++){ const p=pts[Math.min(i,n-1)]; a.setXYZ(i,p[0],p[1],p[2]); } a.needsUpdate=true; l.geometry.setDrawRange(0,n);
+  l.material.color.setHex(c); l.material.opacity=1; FX.lines.push({l,life:0.18}); }
+function fxLightning(x1,z1,x2,z2,c){ const pts=[[x1,0.7,z1]]; for(let i=1;i<5;i++){ const t=i/5; pts.push([x1+(x2-x1)*t+(Math.random()-.5)*0.25,0.6+Math.random()*0.25,z1+(z2-z1)*t+(Math.random()-.5)*0.25]); } pts.push([x2,0.35,z2]); fxLine(pts,c); }
+function fxRing(x,z,r,c){ const m=getRing(); m.position.set(x,0.05,z); m.material.color.setHex(c); m.material.opacity=0.9; FX.rings.push({m,r,t:0,d:0.35}); }
+function fxBurst(x,z,c,n,h=0.4,spd=1){ for(let i=0;i<n;i++){ if(FX.parts.length>260) break; const p=getPart(c); const a=Math.random()*6.283, v=(0.8+Math.random()*2.2)*spd;
+  p.position.set(x,h,z); p.scale.set(0.18,0.18,1); FX.parts.push({p,vx:Math.cos(a)*v,vy:1+Math.random()*2.5*spd,vz:Math.sin(a)*v,life:0.4+Math.random()*0.4}); } }
+function fxBeam(x1,z1,x2,z2,c){ const b=getBeam(); const len=Math.hypot(x2-x1,z2-z1); b.position.set((x1+x2)/2,0.55,(z1+z2)/2);
+  b.scale.set(1,len,1); b.rotation.set(0,0,0); b.lookAt(x2,0.55,z2); b.rotateX(Math.PI/2); b.material.color.setHex(c); b.material.opacity=1; FX.beams.push({b,life:0.25}); }
+function updateFx(dt){
+  FX.tracers=FX.tracers.filter(o=>{ o.t+=dt; const k=Math.min(1,o.t/o.d); o.s.position.set(o.x1+(o.x2-o.x1)*k,0.75-0.4*k,o.y1+(o.y2-o.y1)*k); if(k>=1){o.s.visible=false;tracerPool.push(o.s);return false;} return true; });
+  FX.lines=FX.lines.filter(o=>{ o.life-=dt; o.l.material.opacity=Math.max(0,o.life/0.18); if(o.life<=0){o.l.visible=false;linePool.push(o.l);return false;} return true; });
+  FX.beams=FX.beams.filter(o=>{ o.life-=dt; o.b.material.opacity=Math.max(0,o.life/0.25); o.b.scale.x=o.b.scale.z=0.5+o.life*4; if(o.life<=0){o.b.visible=false;beamPool.push(o.b);return false;} return true; });
+  FX.rings=FX.rings.filter(o=>{ o.t+=dt; const k=o.t/o.d, s=0.2+o.r*k; o.m.scale.set(s,s,s); o.m.material.opacity=0.9*(1-k); if(k>=1){o.m.visible=false;ringPool.push(o.m);return false;} return true; });
+  FX.parts=FX.parts.filter(o=>{ o.life-=dt; o.vy-=6*dt; o.p.position.x+=o.vx*dt; o.p.position.y=Math.max(0.05,o.p.position.y+o.vy*dt); o.p.position.z+=o.vz*dt; o.p.material.opacity=Math.min(1,o.life*2.5);
+    if(o.life<=0){o.p.visible=false;partPool.push(o.p);return false;} return true; });
+}
+
+// ======================= 状态 =======================
 function newGame(daily){
+  if(S){ for(const t of allTowers()) scene.remove(t.mesh); for(const e of S.enemies) killMesh(e); }
   const seed = daily ? today() : (Math.random()*4294967296)>>>0;
   rng = mulberry32(seed);
   const mod = MODS[Math.floor(rng()*MODS.length)];
-  S = {daily, seed, mod, wave:0, lives:20, gold:0, luck:0, kills:0, phase:'build', endless:false,
-       grid:Array.from({length:ROWS},()=>Array(COLS).fill(null)), towers:[], batch:[],
-       selected:null, pending:null, enemies:[], spawnQ:[], spawnT:0, beams:[], parts:[], speed:1, path:null, over:false};
+  S = {daily, seed, mod, wave:0, lives:20, gold:0, pool:0, kills:0, over:false, endless:false,
+       phase:'break', breakT:30, grid:Array.from({length:ROWS},()=>Array(COLS).fill(null)),
+       cards:[], cool:0, coolMax:1, selCard:-1, pending:null, selected:null,
+       enemies:[], spawnQ:[], spawnT:0, speed:1, nav:null, navDirty:true, ghost:null, ghostNav:null};
   if(mod.id==='tough') S.lives+=10;
-  if(mod.id==='lucky') S.luck=1;
-  S.path = fullPath();
-  hideOverlay();
-  banner(`本局词条【${mod.name}】<br><span class="small">${mod.desc}</span>`, 2200);
+  if(mod.id==='lucky') S.pool=1;
+  S.nav=computeNav(); rollCards();
+  hideOverlay(); paintTiles();
+  banner(`本局词条【${mod.name}】<br><span class="small">${mod.desc}</span>`,2400);
   updateUI();
 }
-const batchSize = () => S.mod.id==='extra' ? 5 : 4;
+function allTowers(){ const r=[]; if(!S) return r; for(const row of S.grid) for(const c of row) if(c) r.push(c); return r; }
+const coolTime = () => (S.mod.id==='quick'?3.25:5);
 
-function rollGem(x,y){
-  const table=LUCK[S.luck]; let r=rng()*100, lvl=1;
-  for(let i=0;i<table.length;i++){ if(r<table[i]){lvl=i+1;break;} r-=table[i]; }
-  const color=CKEYS[Math.floor(rng()*CKEYS.length)];
-  return {gem:true,x,y,color,lvl,special:null,cd:0,isNew:true,kills:0,dmg:0};
-}
-
-function tryPlace(x,y){
-  if(isCP(x,y)){ banner('检查点不能放置'); return; }
-  if(!fullPath(x,y)){ banner('不能堵死路线！'); S.pending=null; return; }
-  const g=rollGem(x,y);
-  S.grid[y][x]=g; S.batch.push(g); S.pending=null;
-  S.path=fullPath();
-  burst((x+.5),(y+.5),COLORS[g.color].c,10);
-  if(S.batch.length>=batchSize()||!canPlaceAny()) endBatch();
-}
-function canPlaceAny(){
-  for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++) if(!S.grid[y][x]&&!isCP(x,y)&&fullPath(x,y)) return true;
-  return false;
-}
-function endBatch(){
-  S.selected=null; S.pending=null;
-  if(!S.batch.length){ S.phase='ready'; banner('没有空位了'); return; }
-  S.phase='choose'; banner('选一颗保留，其余变成石头');
-}
-
-function toStone(g){
-  S.grid[g.y][g.x]={stone:true,x:g.x,y:g.y};
-  const i=S.towers.indexOf(g); if(i>=0) S.towers.splice(i,1);
-}
-function finalize(keep){
-  for(const g of S.batch) if(g!==keep) toStone(g);
-  keep.isNew=false; S.towers.push(keep);
-  S.batch=[]; S.selected=keep; S.phase='ready';
-  S.path=fullPath();
-}
-function sameInBatch(g){ return S.batch.filter(b=>b.color===g.color&&b.lvl===g.lvl); }
-function recipesFor(g){
-  const res=[];
-  for(const [key,sp] of Object.entries(SPECIALS)){
-    const idx=sp.recipe.findIndex(([c,l])=>c===g.color&&l===g.lvl);
-    if(idx<0) continue;
-    const used=[g], pool=[...S.towers,...S.batch];
-    let ok=true;
-    sp.recipe.forEach(([c,l],i)=>{
-      if(i===idx||!ok) return;
-      const f=pool.find(p=>!p.special&&!used.includes(p)&&p.color===c&&p.lvl===l);
-      if(f) used.push(f); else ok=false;
-    });
-    if(ok) res.push({key,used});
+function rollCards(){
+  const keys=[...EKEYS]; S.cards=[];
+  const table=POOL[Math.min(S.pool+Math.floor(S.wave/5),POOL.length-1)];
+  for(let i=0;i<3;i++){
+    const k=keys.splice(Math.floor(rng()*keys.length),1)[0];
+    let r=rng()*100, lvl=1; for(let j=0;j<table.length;j++){ if(r<table[j]){lvl=j+1;break;} r-=table[j]; }
+    S.cards.push({key:k,lvl});
   }
-  return res;
+  S.selCard=-1;
 }
 
-function act(a,arg){
-  const g=S.selected;
-  switch(a){
-    case 'keep': finalize(g); break;
-    case 'merge': {
-      const n=sameInBatch(g).length;
-      g.lvl=Math.min(MAX_LV,g.lvl+(n>=4?2:1));
-      finalize(g); burst(g.x+.5,g.y+.5,'#fff',24); banner(`合成成功！${COLORS[g.color].name} Lv${g.lvl}`);
-      break;
-    }
-    case 'recipe': {
-      const r=recipesFor(g).find(r=>r.key===arg); if(!r) break;
-      for(const u of r.used) if(u!==g && !S.batch.includes(u)) toStone(u);
-      g.special=r.key; finalize(g);
-      burst(g.x+.5,g.y+.5,SPECIALS[r.key].c,40); banner(`✨ 合成【${SPECIALS[r.key].name}】`);
-      break;
-    }
-    case 'luck':
-      if(S.luck<5 && S.gold>=LUCK_COST[S.luck]){ S.gold-=LUCK_COST[S.luck]; S.luck++; banner(`运气提升到 ${S.luck} 级`); }
-      break;
-    case 'unstone':
-      if(g&&g.stone&&S.gold>=STONE_COST){ S.gold-=STONE_COST; S.grid[g.y][g.x]=null; S.selected=null; S.path=fullPath(); }
-      break;
-    case 'start': startWave(); break;
-    case 'speed': S.speed = S.speed>=3?1:S.speed+1; break;
-    case 'deselect': S.selected=null; break;
+// ======================= 放置 / 合成 =======================
+function canPlace(x,y){
+  if(!inB(x,y)) return 'out';
+  if(isCP(x,y)) return '检查点不能放塔';
+  if(S.grid[y][x]) return '这里已经有塔了';
+  for(const e of S.enemies) if((e.cx===x&&e.cy===y)||(e.nx===x&&e.ny===y)) return '有怪物挡着';
+  if(!computeNav(x,y)) return '不能堵死路线！';
+  return '';
+}
+function flood(x,y,ok){
+  const out=[], seen=new Set([y*COLS+x]), q=[[x,y]];
+  while(q.length){ const [cx,cy]=q.shift(); out.push(S.grid[cy][cx]);
+    for(const [dx,dy] of D4){ const nx=cx+dx, ny=cy+dy; if(!inB(nx,ny)||seen.has(ny*COLS+nx)) continue; const o=S.grid[ny][nx];
+      if(o&&ok(o)){ seen.add(ny*COLS+nx); q.push([nx,ny]); } } }
+  return out; // BFS 顺序，前缀总是连通的
+}
+const adj=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)===1;
+// 检测 t 位置能否合成：返回 {kind:'up',others,lvl} | {kind:'combo',others,key} | null
+function detect(t){
+  if(t.lvl<MAX_LV){
+    const g=flood(t.x,t.y,o=>o.key===t.key&&o.lvl===t.lvl);
+    if(g.length>=3) return {kind:'up',others:g.slice(1,3),lvl:t.lvl+1};
   }
-  updateUI();
+  if(ELEM[t.key]){
+    const g=flood(t.x,t.y,o=>!!ELEM[o.key]&&o.lvl===t.lvl).slice(1);
+    for(let i=0;i<g.length;i++) for(let j=i+1;j<g.length;j++){
+      const a=g[i], b=g[j];
+      const conn=[adj(t,a),adj(t,b),adj(a,b)].filter(Boolean).length>=2;
+      if(!conn) continue;
+      const set=[t.key,a.key,b.key];
+      for(const [ck,c] of Object.entries(COMBO)) if(c.from.every(f=>set.includes(f))&&new Set(set).size===3) return {kind:'combo',others:[a,b],key:ck};
+    }
+  }
+  return null;
+}
+function makeTower(key,lvl,x,y){
+  const t={key,lvl,x,y,cd:0,kills:0,dmg:0,pulse:0,phase:Math.random()*6};
+  t.mesh=buildTowerMesh(key,lvl); t.mesh.position.set(wx(x),0,wz(y)); scene.add(t.mesh);
+  S.grid[y][x]=t; return t;
+}
+function removeTower(t){ scene.remove(t.mesh); S.grid[t.y][t.x]=null; }
+function rebuild(t){ scene.remove(t.mesh); t.mesh=buildTowerMesh(t.key,t.lvl); t.mesh.position.set(wx(t.x),0,wz(t.y)); scene.add(t.mesh); t.pulse=1; }
+
+function place(x,y){
+  const c=S.cards[S.selCard]; if(!c) return false;
+  const why=canPlace(x,y); if(why){ banner(why); return false; }
+  const t=makeTower(c.key,c.lvl,x,y); t.pulse=1;
+  fxBurst(wx(x),wz(y),DEF(c.key).color,10);
+  S.cards=[]; S.selCard=-1; S.pending=null; S.cool=S.coolMax=coolTime();
+  resolve(t);
+  S.nav=computeNav(); paintTiles();
+  return true;
+}
+function resolve(t){
+  let m, chain=0;
+  while((m=detect(t))){
+    for(const o of m.others){ fxBurst(wx(o.x),wz(o.y),DEF(o.key).color,12,0.6); removeTower(o); }
+    if(m.kind==='up'){ t.lvl=m.lvl; banner(`${chain?'连锁！':''}合成 ${DEF(t.key).name} Lv${t.lvl}`); }
+    else { t.key=m.key; banner(`✨ 组合合成【${COMBO[t.key].name}】Lv${t.lvl}`,1800); }
+    rebuild(t); chain++;
+    fxRing(wx(t.x),wz(t.y),1.6,DEF(t.key).color); fxBurst(wx(t.x),wz(t.y),DEF(t.key).color,30,0.6,1.4);
+  }
+}
+// 预览：假放一下看看会不会合成
+function previewMerge(key,lvl,x,y){
+  const fake={key,lvl,x,y}; S.grid[y][x]=fake; const m=detect(fake); S.grid[y][x]=null;
+  if(!m) return '';
+  return m.kind==='up' ? `放下后将合成 <b>${DEF(key).name} Lv${m.lvl}</b>` : `放下后将组合成 <b>✨${COMBO[m.key].name}</b>`;
 }
 
-// ================== 波次 ==================
+// ======================= 波次 =======================
 function waveDef(n){
   const type=WAVE_TYPES[(n-1)%WAVE_TYPES.length];
-  let hp=(16*Math.pow(1.42,n-1)+10*n)*(S.mod.id==='tough'?1.3:1);
-  const spd=S.mod.id==='greed'?1.25:1, gold=1+Math.floor(n/3);
-  const mk=(o)=>Object.assign({type,hp,speed:1.3*spd,armor:0,gold,gap:0.8,boss:false,r:0.28},o);
+  let hp=(24*Math.pow(1.6,n-1)+10*n)*(S.mod.id==='tough'?1.3:1);
+  const spd=S.mod.id==='greed'?1.25:1, gold=2+Math.floor(n/3);
+  const mk=o=>Object.assign({type,hp,speed:1.2*spd,armor:0,gold,gap:0.85,boss:false},o);
   const q=[];
-  if(type==='normal') for(let i=0;i<10;i++) q.push(mk({}));
-  if(type==='fast') for(let i=0;i<10;i++) q.push(mk({hp:hp*0.6,speed:2.2*spd,gap:0.6,r:0.24}));
-  if(type==='armored') for(let i=0;i<8;i++) q.push(mk({hp:hp*1.2,speed:1.0*spd,armor:0.4,gap:1.0,r:0.32}));
-  if(type==='swarm') for(let i=0;i<18;i++) q.push(mk({hp:hp*0.45,speed:1.5*spd,gap:0.45,r:0.2,gold:Math.max(1,gold-1)}));
-  if(type==='boss'){
-    for(let i=0;i<4;i++) q.push(mk({type:'normal'}));
-    q.push(mk({hp:hp*10,speed:0.8*spd,boss:true,gold:15+n,r:0.42,gap:1.5}));
-  }
+  if(type==='normal') for(let i=0;i<12;i++) q.push(mk({}));
+  if(type==='fast') for(let i=0;i<12;i++) q.push(mk({hp:hp*0.6,speed:2.0*spd,gap:0.6}));
+  if(type==='armored') for(let i=0;i<9;i++) q.push(mk({hp:hp*1.2,speed:0.95*spd,armor:0.45,gap:1.0}));
+  if(type==='swarm') for(let i=0;i<22;i++) q.push(mk({hp:hp*0.42,speed:1.45*spd,gap:0.4,gold:Math.max(1,gold-1)}));
+  if(type==='boss'){ for(let i=0;i<5;i++) q.push(mk({type:'normal'})); q.push(mk({hp:hp*11,speed:0.75*spd,boss:true,gold:20+n,gap:1.6})); }
   return {type,q};
 }
 function startWave(){
-  if(S.phase!=='ready') return;
+  if(S.phase!=='break') return;
   const n=S.wave+1, d=waveDef(n);
-  S.spawnQ=d.q; S.spawnT=0; S.phase='wave'; S.selected=null; S.pending=null;
-  S.path=fullPath();
+  S.spawnQ=d.q; S.spawnT=0; S.phase='wave';
   banner(`第 ${n} 波 · ${ENEMY_NAME[d.type]}`);
 }
 function spawn(d){
-  const [x,y]=S.path[0];
-  S.enemies.push(Object.assign({},d,{maxhp:d.hp,prog:0,ex:x+.5,ey:y+.5,slowT:0,slowAmt:0,aura:0,poisonT:0,poisonDps:0,breakT:0,burnT:0,burnDps:0,dead:false}));
+  const [x,y]=CP[0];
+  const e=Object.assign({},d,{maxhp:d.hp,cx:x,cy:y,nx:x,ny:y,px:x,py:y,fx:x,fy:y,seg:1,slowT:0,slowAmt:0,aura:0,amp:0,poisonT:0,poisonDps:0,spread:false,burnT:0,burnDps:0,stunT:0,vuln:0,vulnT:0,dead:false,bob:Math.random()*6});
+  const n=stepFrom(S.nav.F[1],x,y,x,y-1); e.nx=n[0]; e.ny=n[1];
+  // 模型
+  const m=new THREE.Mesh(EG[d.boss?'boss':d.type],new THREE.MeshStandardMaterial({color:ECOL[d.boss?'boss':d.type],roughness:0.45,metalness:d.type==='armored'?0.7:0.1,emissive:0x000000,flatShading:true}));
+  m.castShadow=true; const grp=new THREE.Group(); grp.add(m);
+  const r=d.boss?0.44:d.type==='swarm'?0.17:0.26;
+  for(const s of [-1,1]){ const ey=new THREE.Mesh(eyeGeo,eyeMat); ey.position.set(s*r*0.38,r*0.25,r*0.85); grp.add(ey); }
+  if(d.type==='fast'&&!d.boss){ m.rotation.x=Math.PI/2; }
+  const bg=new THREE.Sprite(barBg); const fill=new THREE.Sprite(new THREE.SpriteMaterial({color:0x3ddc84,depthTest:false}));
+  const bw=d.boss?0.9:0.55; bg.scale.set(bw,0.08,1); fill.scale.set(bw,0.08,1); fill.center.set(0,0.5); bg.renderOrder=fill.renderOrder=6;
+  scene.add(grp,bg,fill);
+  e.mesh=grp; e.body=m; e.bg=bg; e.fill=fill; e.bw=bw; e.r=r; e.yo=r+0.05;
+  S.enemies.push(e);
 }
+function killMesh(e){ scene.remove(e.mesh,e.bg,e.fill); e.body.material.dispose(); e.fill.material.dispose(); }
 function waveEnd(){
   S.wave++;
-  const bonus=5+S.wave; S.gold+=bonus;
-  if(S.wave===FINAL_WAVE && !S.endless){ S.phase='build'; S.batch=[]; finish(true); return; }
-  S.phase='build'; S.batch=[];
+  const bonus=8+S.wave*2; S.gold+=bonus;
+  S.phase='break'; S.breakT=12;
+  if(S.wave===FINAL_WAVE && !S.endless){ finish(true); return; }
   banner(`第 ${S.wave} 波完成 +${bonus}💰`);
-  if(!canPlaceAny()) endBatch();
 }
-function score(){ return S.wave*100 + S.kills*2 + (S.wave>=FINAL_WAVE?S.lives*20:0); }
+const score = () => S.wave*100 + S.kills*2 + (S.wave>=FINAL_WAVE?S.lives*20:0);
 
-// ================== 战斗 ==================
+// ======================= 战斗 =======================
 function stats(t){
-  if(t.special){ const s=SPECIALS[t.special]; return {dmg:s.dmg,rate:s.rate,range:s.range}; }
-  const b=COLORS[t.color];
-  let dmg=b.dmg*Math.pow(2.4,t.lvl-1), range=b.range+0.25*(t.lvl-1);
-  if(S.mod.id==='ruby'&&t.color==='red') dmg*=2;
-  if(S.mod.id==='frost'&&t.color==='blue') range+=1;
-  return {dmg,rate:b.rate,range};
+  const d=DEF(t.key), m=Math.pow(LV_MULT,t.lvl-1);
+  let dmg=d.dmg*m; if(S.mod.id==='fire'&&t.key==='fire') dmg*=2;
+  return {d,dmg,rate:d.rate,range:d.range+0.25*(t.lvl-1),poison:(d.poison||0)*m,burn:(d.burn||0)*m};
 }
+const ex = e => e.fx+0.5, ez = e => e.fy+0.5; // 格子坐标中心
+function rem(e){ return S.nav.F[e.seg][e.ny*COLS+e.nx] + S.nav.tail[e.seg] + (1-progress(e)); }
+function progress(e){ const d=Math.hypot(e.nx-e.fx,e.ny-e.fy); return 1-Math.min(1,d); }
 function damage(e,d,t,pierce){
   if(e.dead) return;
-  let m=1;
-  if(e.breakT>0) m*=1.25; else if(e.armor&&!pierce) m*=1-e.armor;
+  let m=1+e.vuln+e.amp;
+  if(e.armor&&!pierce) m*=1-e.armor;
   d*=m; e.hp-=d; if(t) t.dmg+=d;
   if(e.hp<=0){
     e.dead=true; S.kills++; if(t) t.kills++;
     S.gold+=Math.round(e.gold*(S.mod.id==='greed'?1.6:1));
-    burst(e.ex,e.ey,e.boss?'#ffd23f':'#ff9aa8',e.boss?40:8);
+    fxBurst(wx(e.fx),wz(e.fy),ECOL[e.boss?'boss':e.type],e.boss?40:8,0.3);
+    if(e.spread) for(const o of S.enemies) if(!o.dead&&Math.hypot(o.fx-e.fx,o.fy-e.fy)<1.6){ o.poisonT=Math.max(o.poisonT,4); o.poisonDps=Math.max(o.poisonDps,e.poisonDps); o.spread=true; }
   }
 }
-function hit(t,e,st){
-  const key=t.special||t.color;
-  let d=st.dmg;
-  if(key==='white'&&Math.random()<0.25) d*=3;
-  if(S.mod.id==='crit'&&Math.random()<0.15) d*=2.5;
-  const col=t.special?SPECIALS[t.special].c:COLORS[t.color].c;
-  S.beams.push({x1:t.x+.5,y1:t.y+.5,x2:e.ex,y2:e.ey,c:col,life:0.12,w:t.special?3:1.5+t.lvl*0.3});
-  if(key==='red'||key==='lava'){
-    const rad=key==='lava'?1.5:0.9, f=key==='lava'?1:0.5;
-    for(const o of S.enemies) if(o!==e&&!o.dead&&Math.hypot(o.ex-e.ex,o.ey-e.ey)<rad) damage(o,d*f,t);
-    if(key==='lava') for(const o of S.enemies) if(Math.hypot(o.ex-e.ex,o.ey-e.ey)<rad){o.burnT=2;o.burnDps=Math.max(o.burnDps,40);}
-    burst(e.ex,e.ey,col,key==='lava'?10:4,0.6);
+function slowMul(){ return S.mod.id==='winter'?0.15:0; }
+function hit(t,e,st,dmgMul=1){
+  const d=st.d; let dmg=st.dmg*dmgMul, crit=false;
+  if(d.crit&&Math.random()<d.crit){ dmg*=d.critX; crit=true; }
+  if(S.mod.id==='crit'&&Math.random()<0.15){ dmg*=2.5; crit=true; }
+  if(d.slow){ e.slowT=1.6; e.slowAmt=Math.max(e.slowAmt,Math.min(0.75,d.slow+0.04*(t.lvl-1)+slowMul())); }
+  if(d.stun&&(d.stunChance?Math.random()<d.stunChance:crit)) e.stunT=Math.max(e.stunT,e.boss?d.stun*0.4:d.stun);
+  if(d.poison){ e.poisonT=d.poisonT; e.poisonDps=Math.max(e.poisonDps,st.poison); if(d.spread) e.spread=true; }
+  if(d.vuln){ e.vuln=Math.max(e.vuln,d.vuln); e.vulnT=3; }
+  damage(e,dmg,t,d.pierce);
+  if(d.splash){
+    for(const o of S.enemies) if(o!==e&&!o.dead&&Math.hypot(o.fx-e.fx,o.fy-e.fy)<d.splash){
+      damage(o,dmg*d.splashF,t,d.pierce);
+      if(d.slow){ o.slowT=1.6; o.slowAmt=Math.max(o.slowAmt,d.slow+slowMul()); }
+      if(d.burn){ o.burnT=d.burnT; o.burnDps=Math.max(o.burnDps,st.burn); }
+    }
+    if(d.burn){ e.burnT=d.burnT; e.burnDps=Math.max(e.burnDps,st.burn); }
+    fxRing(wx(e.fx),wz(e.fy),d.splash,d.color);
   }
-  if(key==='blue'){
-    const amt=Math.min(0.7,0.3+0.05*(t.lvl-1)+(S.mod.id==='frost'?0.15:0));
-    e.slowT=1.5; e.slowAmt=Math.max(e.slowAmt,amt);
-  }
-  if(key==='green'){ e.poisonT=3; e.poisonDps=Math.max(e.poisonDps,st.dmg*1.5); }
-  if(key==='viper'){ e.poisonT=4; e.poisonDps=Math.max(e.poisonDps,70); }
-  if(key==='purple') e.breakT=3;
-  damage(e,d,t);
+  if(crit) fxBurst(wx(e.fx),wz(e.fy),0xffffff,5,0.5);
 }
+function fire(t,targets,st){
+  const d=st.d, tx=wx(t.x), tz=wz(t.y);
+  t.pulse=0.6;
+  if(d.beam){
+    const e=targets[0], dx=e.fx-t.x, dy=e.fy-t.y, L=Math.hypot(dx,dy)||1, ux=dx/L, uy=dy/L;
+    const ex2=t.x+ux*st.range, ey2=t.y+uy*st.range;
+    for(const o of S.enemies){ if(o.dead) continue; const px=o.fx-t.x, py=o.fy-t.y, k=px*ux+py*uy; if(k<0||k>st.range) continue;
+      if(Math.abs(px*uy-py*ux)<0.55) hit(t,o,st); }
+    fxBeam(tx,tz,wx(ex2),wz(ey2),d.color);
+    return;
+  }
+  if(d.chain){
+    let cur=targets[0], hitSet=new Set(), mul=1, px=tx, pz=tz;
+    for(let i=0;i<=d.chain&&cur;i++){
+      hitSet.add(cur); hit(t,cur,st,mul); fxLightning(px,pz,wx(cur.fx),wz(cur.fy),d.color);
+      px=wx(cur.fx); pz=wz(cur.fy); mul*=0.75;
+      let nb=null, nd=1.8; for(const o of S.enemies){ if(o.dead||hitSet.has(o)) continue; const dd=Math.hypot(o.fx-cur.fx,o.fy-cur.fy); if(dd<nd){nd=dd;nb=o;} }
+      cur=nb;
+    }
+    return;
+  }
+  const n=Math.min(d.targets||1,targets.length);
+  for(let i=0;i<n;i++){ hit(t,targets[i],st); fxTracer(tx,tz,wx(targets[i].fx),wz(targets[i].fy),d.color); }
+}
+
 function update(dt){
-  // 特效
-  for(const b of S.beams) b.life-=dt;
-  S.beams=S.beams.filter(b=>b.life>0);
-  for(const p of S.parts){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=0.92; p.vy*=0.92; p.life-=dt; }
-  S.parts=S.parts.filter(p=>p.life>0);
-  if(S.phase!=='wave'||S.over) return;
+  if(S.over) return;
+  // 选卡冷却
+  if(!S.cards.length){ S.cool-=dt; if(S.cool<=0){ rollCards(); updateUI(); } }
+  if(S.phase==='break'){ S.breakT-=dt; if(S.breakT<=0) startWave(); return; }
 
-  // 出怪
   S.spawnT-=dt;
-  if(S.spawnQ.length&&S.spawnT<=0){ const d=S.spawnQ.shift(); spawn(d); S.spawnT=S.spawnQ.length?S.spawnQ[0].gap:0; }
+  if(S.spawnQ.length&&S.spawnT<=0){ spawn(S.spawnQ.shift()); S.spawnT=S.spawnQ.length?S.spawnQ[0].gap:0; }
 
-  // 怪物移动
-  const P=S.path, last=P.length-1;
+  // 光环
+  for(const e of S.enemies){ e.aura=0; e.amp=0; }
+  const towers=allTowers();
+  for(const t of towers){ const d=DEF(t.key); if(!d.aura) continue; const r=stats(t).range;
+    for(const e of S.enemies) if(Math.hypot(e.fx-t.x,e.fy-t.y)<=r) e.amp=Math.max(e.amp,d.aura); }
+
+  // 怪物
   for(const e of S.enemies){
     if(e.dead) continue;
     if(e.poisonT>0){ e.poisonT-=dt; damage(e,e.poisonDps*dt,null,true); }
     if(e.burnT>0){ e.burnT-=dt; damage(e,e.burnDps*dt,null,true); }
     if(e.dead) continue;
-    e.slowT-=dt; e.breakT-=dt; if(e.slowT<=0) e.slowAmt=0;
-    const slow=Math.max(e.slowAmt,e.aura); e.aura=0;
-    e.prog+=e.speed*(1-slow)*dt*(e.boss?1:1);
-    if(e.prog>=last){
-      e.dead=true; S.lives-=e.boss?5:1;
-      banner(`漏怪！ ❤ -${e.boss?5:1}`,700);
-      if(S.lives<=0){ S.lives=0; finish(false); return; }
-      continue;
+    e.slowT-=dt; e.vulnT-=dt; if(e.slowT<=0) e.slowAmt=0; if(e.vulnT<=0) e.vuln=0;
+    if(e.stunT>0){ e.stunT-=dt; continue; }
+    let mv=e.speed*(1-e.slowAmt)*dt;
+    while(mv>0){
+      const dx=e.nx-e.fx, dy=e.ny-e.fy, d=Math.hypot(dx,dy);
+      if(d<=mv){
+        e.fx=e.nx; e.fy=e.ny; mv-=d;
+        e.px=e.cx; e.py=e.cy; e.cx=e.nx; e.cy=e.ny;
+        if(e.cx===CP[e.seg][0]&&e.cy===CP[e.seg][1]){
+          e.seg++;
+          if(e.seg>=CP.length){
+            e.dead=true; e.leaked=true; S.lives-=e.boss?5:1; banner(`漏怪！ ❤ -${e.boss?5:1}`,700);
+            if(S.lives<=0){ S.lives=0; finish(false); return; }
+            break;
+          }
+        }
+        const n=stepFrom(S.nav.F[e.seg],e.cx,e.cy,e.px,e.py); e.nx=n[0]; e.ny=n[1];
+        if(n[0]===e.cx&&n[1]===e.cy) break;
+      } else { e.fx+=dx/d*mv; e.fy+=dy/d*mv; mv=0; }
     }
-    const i=Math.floor(e.prog), f=e.prog-i, a=P[i], b=P[i+1];
-    e.ex=a[0]+.5+(b[0]-a[0])*f; e.ey=a[1]+.5+(b[1]-a[1])*f;
   }
 
-  // 宝石攻击
-  for(const t of S.towers){
-    const st=stats(t), cx=t.x+.5, cy=t.y+.5;
-    const inR=S.enemies.filter(e=>!e.dead&&Math.hypot(e.ex-cx,e.ey-cy)<=st.range);
-    if(t.special==='frost') for(const e of inR) e.aura=Math.max(e.aura,0.35);
-    t.cd-=dt;
-    if(t.cd>0||!inR.length) continue;
-    inR.sort((a,b)=>b.prog-a.prog);
-    const key=t.special||t.color;
-    const n = key==='yellow'?3 : key==='frost'?4 : key==='viper'?5 : 1;
-    for(let k=0;k<Math.min(n,inR.length);k++) hit(t,inR[k],st);
-    t.cd=1/st.rate;
+  // 塔攻击
+  for(const t of towers){
+    t.cd-=dt; if(t.cd>0) continue;
+    const st=stats(t);
+    const inR=S.enemies.filter(e=>!e.dead&&Math.hypot(e.fx-t.x,e.fy-t.y)<=st.range);
+    if(!inR.length) continue;
+    inR.sort((a,b)=>rem(a)-rem(b));
+    fire(t,inR,st); t.cd=1/st.rate;
   }
+  for(const e of S.enemies) if(e.dead) killMesh(e);
   S.enemies=S.enemies.filter(e=>!e.dead);
-  if(!S.spawnQ.length&&!S.enemies.length) waveEnd();
-}
-function burst(x,y,c,n,spd=1){
-  for(let i=0;i<n;i++){ const a=Math.random()*6.283, v=(1+Math.random()*3)*spd;
-    S.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life:0.3+Math.random()*0.4}); }
+  if(!S.spawnQ.length&&!S.enemies.length&&S.phase==='wave') waveEnd();
 }
 
-// ================== 渲染 ==================
-const cv=$('#cv'), ctx=cv.getContext('2d'), stage=$('#stage');
-let W=0,H=0,cs=40,ox=0,oy=0,dpr=1,T=0;
-function resize(){
-  const r=stage.getBoundingClientRect(); dpr=Math.min(window.devicePixelRatio||1,2);
-  W=r.width; H=r.height; cv.width=W*dpr; cv.height=H*dpr;
-  cs=Math.floor(Math.min((W-8)/COLS,(H-8)/ROWS)); ox=(W-cs*COLS)/2; oy=(H-cs*ROWS)/2;
-}
-const px = x => ox+x*cs, py = y => oy+y*cs;
-
-function drawGem(cx,cy,r,col,lvl,special,isNew){
-  ctx.save(); ctx.translate(cx,cy);
-  ctx.shadowColor=col; ctx.shadowBlur=special?16:6+lvl*2;
-  if(special){
-    ctx.rotate(T*0.8);
-    ctx.beginPath();
-    for(let i=0;i<12;i++){ const a=i*Math.PI/6, rr=i%2?r*0.5:r; ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr); }
-    ctx.closePath(); ctx.fillStyle=col; ctx.fill();
-    ctx.shadowBlur=0; ctx.fillStyle='rgba(255,255,255,.75)';
-    ctx.beginPath(); ctx.arc(0,0,r*0.25,0,7); ctx.fill();
-  } else {
-    const k=0.55+lvl*0.07;
-    ctx.beginPath(); ctx.moveTo(0,-r); ctx.lineTo(r*k,-r*0.25); ctx.lineTo(r*k*0.7,r*0.8); ctx.lineTo(-r*k*0.7,r*0.8); ctx.lineTo(-r*k,-r*0.25); ctx.closePath();
-    ctx.fillStyle=col; ctx.fill();
-    ctx.shadowBlur=0;
-    ctx.fillStyle='rgba(255,255,255,.45)';
-    ctx.beginPath(); ctx.moveTo(0,-r); ctx.lineTo(r*k,-r*0.25); ctx.lineTo(0,-r*0.05); ctx.lineTo(-r*k,-r*0.25); ctx.closePath(); ctx.fill();
-    ctx.fillStyle='rgba(0,0,0,.18)';
-    ctx.beginPath(); ctx.moveTo(0,-r*0.05); ctx.lineTo(r*k*0.7,r*0.8); ctx.lineTo(0,r*0.8); ctx.closePath(); ctx.fill();
-  }
-  ctx.restore();
-  if(!special){
-    ctx.fillStyle='#fff';
-    const s=Math.max(2,r*0.16);
-    for(let i=0;i<lvl;i++) ctx.fillRect(cx-(lvl*s*1.6)/2+i*s*1.6, cy+r*0.95, s, s);
-  }
-  if(isNew){
-    ctx.strokeStyle=`rgba(255,255,255,${0.35+0.35*Math.sin(T*6)})`; ctx.lineWidth=2;
-    ctx.strokeRect(cx-cs/2+2,cy-cs/2+2,cs-4,cs-4);
-  }
-}
-
-function draw(){
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.clearRect(0,0,W,H);
-  // 棋盘
-  for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
-    ctx.fillStyle=(x+y)%2?'#161a2e':'#1a1f36'; ctx.fillRect(px(x),py(y),cs,cs);
-  }
+// ======================= 渲染同步 =======================
+const C_BASE=[new THREE.Color(0x1b2142),new THREE.Color(0x20274c)], C_PATH=new THREE.Color(0x34408a), C_PREV=new THREE.Color(0x8a6d1c),
+      C_OK=new THREE.Color(0x2f9d5f), C_BAD=new THREE.Color(0xa83246);
+function paintTiles(){
   if(!S) return;
-  // 路线
-  let path=S.path, preview=false;
-  if(S.pending){ const p=fullPath(S.pending.x,S.pending.y); if(p){path=p;preview=true;} }
-  if(path){
-    ctx.save(); ctx.strokeStyle=preview?'rgba(255,210,63,.55)':'rgba(120,140,255,.28)'; ctx.lineWidth=Math.max(3,cs*0.14); ctx.lineJoin='round'; ctx.lineCap='round';
-    if(S.phase!=='wave') { ctx.setLineDash([cs*0.25,cs*0.2]); ctx.lineDashOffset=-T*cs; }
-    ctx.beginPath(); path.forEach(([x,y],i)=>i?ctx.lineTo(px(x+.5),py(y+.5)):ctx.moveTo(px(x+.5),py(y+.5))); ctx.stroke();
-    ctx.restore();
-  }
-  // 检查点
-  CP.forEach(([x,y],i)=>{
-    ctx.fillStyle=i===0?'#2f7d4f':i===CP.length-1?'#8a2f3f':'#3d4580';
-    ctx.beginPath(); ctx.arc(px(x+.5),py(y+.5),cs*0.38,0,7); ctx.fill();
-    ctx.fillStyle='#fff'; ctx.font=`bold ${cs*0.36}px sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillText(CP_LABEL[i],px(x+.5),py(y+.52));
-  });
-  // 选中范围
-  const sel=S.selected;
-  if(sel&&sel.gem){
-    const st=stats(sel); ctx.fillStyle='rgba(255,255,255,.06)'; ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=1.5;
-    ctx.beginPath(); ctx.arc(px(sel.x+.5),py(sel.y+.5),st.range*cs,0,7); ctx.fill(); ctx.stroke();
-  }
-  // 格子物体
+  const on=new Set(), pv=new Set();
+  if(S.nav) for(const [x,y] of S.nav.path) on.add(y*COLS+x);
+  if(S.ghostNav) for(const [x,y] of S.ghostNav.path) pv.add(y*COLS+x);
   for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
-    const c=S.grid[y][x]; if(!c) continue;
-    if(c.stone){
-      ctx.fillStyle='#454a5f'; roundRect(px(x)+3,py(y)+3,cs-6,cs-6,cs*0.18); ctx.fill();
-      ctx.fillStyle='#5a6079'; roundRect(px(x)+3,py(y)+3,cs-6,(cs-6)*0.45,cs*0.18); ctx.fill();
-    } else {
-      const col=c.special?SPECIALS[c.special].c:COLORS[c.color].c;
-      drawGem(px(x+.5),py(y+.45),cs*0.36,col,c.lvl,c.special,c.isNew);
-    }
+    const i=y*COLS+x; let c=C_BASE[(x+y)%2];
+    if(S.ghostNav){ if(pv.has(i)) c=C_PREV; } else if(on.has(i)) c=C_PATH;
+    if(S.pending&&S.pending.x===x&&S.pending.y===y) c=S.pending.ok?C_OK:C_BAD;
+    tiles.setColorAt(i,c);
   }
-  if(sel){ ctx.strokeStyle='#fff'; ctx.lineWidth=2.5; ctx.strokeRect(px(sel.x)+1,py(sel.y)+1,cs-2,cs-2); }
-  if(S.pending){
-    ctx.strokeStyle='#ffd23f'; ctx.lineWidth=2.5; ctx.setLineDash([5,4]);
-    ctx.strokeRect(px(S.pending.x)+2,py(S.pending.y)+2,cs-4,cs-4); ctx.setLineDash([]);
-    ctx.fillStyle='rgba(255,210,63,.25)'; ctx.fillRect(px(S.pending.x)+2,py(S.pending.y)+2,cs-4,cs-4);
-  }
-  // 怪物
-  for(const e of S.enemies){
-    const x=px(e.ex), y=py(e.ey), r=cs*e.r;
-    ctx.fillStyle = e.boss?'#ff3860': e.type==='fast'?'#ff9f43': e.type==='armored'?'#9aa3b5': e.type==='swarm'?'#e66bd0':'#f25f6b';
-    ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
-    if(e.armor&&e.breakT<=0){ ctx.strokeStyle='#d6dbe8'; ctx.lineWidth=2; ctx.stroke(); }
-    if(e.breakT>0){ ctx.strokeStyle='#b46bff'; ctx.lineWidth=2; ctx.stroke(); }
-    if(e.slowAmt>0||e.aura>0){ ctx.fillStyle='rgba(77,163,255,.45)'; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); }
-    if(e.poisonT>0){ ctx.fillStyle='#3ddc84'; ctx.beginPath(); ctx.arc(x+r*0.6,y-r*0.6,r*0.3,0,7); ctx.fill(); }
-    if(e.burnT>0){ ctx.fillStyle='#ff8a1a'; ctx.beginPath(); ctx.arc(x-r*0.6,y-r*0.6,r*0.3,0,7); ctx.fill(); }
-    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(x-r*0.3,y-r*0.15,r*0.18,0,7); ctx.arc(x+r*0.3,y-r*0.15,r*0.18,0,7); ctx.fill();
-    const w=cs*(e.boss?0.9:0.6); ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(x-w/2,y-r-7,w,4);
-    ctx.fillStyle=e.hp/e.maxhp>0.5?'#3ddc84':e.hp/e.maxhp>0.25?'#ffd23f':'#ff4d5e'; ctx.fillRect(x-w/2,y-r-7,w*Math.max(0,e.hp/e.maxhp),4);
-  }
-  // 攻击光束 & 粒子
-  ctx.lineCap='round';
-  for(const b of S.beams){ ctx.globalAlpha=Math.min(1,b.life/0.12); ctx.strokeStyle=b.c; ctx.lineWidth=b.w;
-    ctx.beginPath(); ctx.moveTo(px(b.x1),py(b.y1)); ctx.lineTo(px(b.x2),py(b.y2)); ctx.stroke(); }
-  for(const p of S.parts){ ctx.globalAlpha=Math.min(1,p.life*2.5); ctx.fillStyle=p.c; ctx.fillRect(px(p.x)-2,py(p.y)-2,4,4); }
-  ctx.globalAlpha=1;
-  // 路径长度
-  if(S.path&&S.phase!=='wave'){ ctx.fillStyle='rgba(200,210,255,.6)'; ctx.font='12px sans-serif'; ctx.textAlign='right'; ctx.textBaseline='bottom';
-    ctx.fillText(`路线 ${S.path.length} 格`, px(COLS)-4, py(ROWS)-2); }
+  tiles.instanceColor.needsUpdate=true;
 }
-function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+let ghostMesh=null, rangeRing=null;
+function setGhost(){
+  if(ghostMesh){ scene.remove(ghostMesh); ghostMesh=null; }
+  const p=S.pending, c=S.cards[S.selCard];
+  if(p&&c&&p.ok){ ghostMesh=buildTowerMesh(c.key,c.lvl,true); ghostMesh.position.set(wx(p.x),0,wz(p.y)); scene.add(ghostMesh); }
+  const tgt = (p&&c&&p.ok) ? {x:p.x,y:p.y,r:DEF(c.key).range+0.25*(c.lvl-1)} : (S.selected?{x:S.selected.x,y:S.selected.y,r:stats(S.selected).range}:null);
+  if(!rangeRing){ rangeRing=new THREE.Mesh(new THREE.RingGeometry(0.97,1,64),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.5,side:THREE.DoubleSide,depthWrite:false}));
+    rangeRing.rotation.x=-Math.PI/2; const disc=new THREE.Mesh(new THREE.CircleGeometry(1,64),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.06,depthWrite:false})); rangeRing.add(disc); scene.add(rangeRing); }
+  rangeRing.visible=!!tgt; if(tgt){ rangeRing.position.set(wx(tgt.x),0.02,wz(tgt.y)); rangeRing.scale.set(tgt.r,tgt.r,tgt.r); }
+}
+let T=0;
+function sync(dt){
+  T+=dt;
+  for(const t of allTowers()){
+    const core=t.mesh.userData.core; if(!core) continue;
+    core.rotation.y+=dt*(t.key==='wind'||t.key==='storm'?3:1.2);
+    core.position.y=0.62+Math.sin(T*2+t.phase)*0.05;
+    if(t.pulse>0){ t.pulse=Math.max(0,t.pulse-dt*3); const s=1+t.pulse*0.35; t.mesh.scale.set(s,s,s); }
+    if(core.userData.orbits) core.userData.orbits.forEach((o,i)=>{ const a=T*2.2+i*2.094; o.position.set(Math.cos(a)*0.42,0.62+Math.sin(a*1.3)*0.1,Math.sin(a)*0.42); });
+  }
+  if(ghostMesh) ghostMesh.position.y=0.05+Math.sin(T*5)*0.04;
+  for(const e of S?S.enemies:[]){
+    const x=wx(e.fx), z=wz(e.fy), y=e.yo+Math.abs(Math.sin(T*8+e.bob))*0.06*(e.stunT>0?0:1);
+    e.mesh.position.set(x,y,z);
+    const dx=e.nx-e.fx, dy=e.ny-e.fy; if(dx||dy) e.mesh.rotation.y=Math.atan2(dx,dy);
+    if(e.boss) e.body.rotation.y+=dt;
+    const em=e.body.material.emissive;
+    if(e.stunT>0) em.setHex(0x555522); else if(e.slowAmt>0) em.setHex(0x1d4f8a); else if(e.poisonT>0) em.setHex(0x3a1a5a); else if(e.burnT>0) em.setHex(0x6a2a00); else em.setHex(0x000000);
+    const hp=Math.max(0,e.hp/e.maxhp);
+    e.bg.position.set(x,y+e.r+0.25,z); e.fill.position.set(x-e.bw/2,y+e.r+0.25,z);
+    e.fill.scale.x=e.bw*hp; e.fill.material.color.setHex(hp>0.5?0x3ddc84:hp>0.25?0xffd23f:0xff4d5e);
+  }
+  updateFx(dt);
+}
 
-// ================== 输入 ==================
+// 相机适配：把整张棋盘塞进画面
+function resize(){
+  const r=stage.getBoundingClientRect(); const w=Math.max(1,r.width), h=Math.max(1,r.height);
+  renderer.setSize(w,h,false); camera.aspect=w/h;
+  const tilt=64*Math.PI/180, dir=new THREE.Vector3(0,Math.sin(tilt),Math.cos(tilt)), target=new THREE.Vector3(0,0,0);
+  const pts=[]; for(const sx of [-1,1]) for(const sz of [-1,1]) for(const yy of [0,1.0]) pts.push(new THREE.Vector3(sx*(COLS/2+0.15),yy,sz*(ROWS/2+0.15)));
+  const place=d=>{ camera.position.copy(target).addScaledVector(dir,d); camera.lookAt(target); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    let x=0,y0=9,y1=-9; for(const p of pts){ const v=p.clone().project(camera); x=Math.max(x,Math.abs(v.x)); y0=Math.min(y0,v.y); y1=Math.max(y1,v.y); } return {x,y0,y1}; };
+  for(let it=0;it<4;it++){
+    let dist=8; for(;dist<80;dist+=0.1){ const b=place(dist); if(b.x<=0.98&&b.y1-b.y0<=1.96) break; }
+    const b=place(dist); target.z-=((b.y0+b.y1)/2)*(ROWS/2)*0.9; // 垂直居中
+  }
+}
+
+// ======================= 输入 =======================
+const ray=new THREE.Raycaster(), plane=new THREE.Plane(new THREE.Vector3(0,1,0),0), hitP=new THREE.Vector3();
+function cellAt(cx,cy){
+  const r=cv.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((cx-r.left)/r.width)*2-1,-((cy-r.top)/r.height)*2+1),camera);
+  if(!ray.ray.intersectPlane(plane,hitP)) return null;
+  const x=Math.floor(hitP.x+COLS/2), y=Math.floor(hitP.z+ROWS/2);
+  return inB(x,y)?{x,y}:null;
+}
 cv.addEventListener('pointerdown',ev=>{
   if(!S||S.over) return;
-  const r=cv.getBoundingClientRect();
-  const gx=Math.floor((ev.clientX-r.left-ox)/cs), gy=Math.floor((ev.clientY-r.top-oy)/cs);
-  if(gx<0||gy<0||gx>=COLS||gy>=ROWS){ S.selected=null; S.pending=null; updateUI(); return; }
-  const c=S.grid[gy][gx];
-  if(S.phase==='build'&&!c){
-    if(S.pending&&S.pending.x===gx&&S.pending.y===gy) tryPlace(gx,gy);
-    else if(isCP(gx,gy)) { S.pending=null; banner('检查点不能放置'); }
-    else { S.pending={x:gx,y:gy}; S.selected=null; if(!fullPath(gx,gy)){ banner('不能堵死路线！'); S.pending=null; } }
-  } else if(c){
-    S.selected=(S.selected===c)?null:c; S.pending=null;
-  } else { S.selected=null; S.pending=null; }
-  updateUI();
+  const c=cellAt(ev.clientX,ev.clientY);
+  if(!c){ clearSel(); return; }
+  const o=S.grid[c.y][c.x];
+  if(S.selCard>=0&&!o){
+    if(S.pending&&S.pending.x===c.x&&S.pending.y===c.y&&S.pending.ok){ place(c.x,c.y); S.ghostNav=null; }
+    else {
+      const why=canPlace(c.x,c.y);
+      S.pending={x:c.x,y:c.y,ok:!why,why}; S.selected=null;
+      S.ghostNav=why?null:computeNav(c.x,c.y);
+      if(why) banner(why,900);
+    }
+  } else if(o){ S.selected=S.selected===o?null:o; S.pending=null; S.ghostNav=null; }
+  else clearSel(true);
+  paintTiles(); setGhost(); updateUI();
 });
-$('#btns').addEventListener('click',ev=>{ const b=ev.target.closest('button'); if(b&&!b.disabled) act(b.dataset.a,b.dataset.arg); });
+function clearSel(keepCard){ S.selected=null; S.pending=null; S.ghostNav=null; if(!keepCard) S.selCard=-1; paintTiles(); setGhost(); updateUI(); }
+$('#cards').addEventListener('click',ev=>{
+  const el=ev.target.closest('.card'); if(!el||!S) return;
+  const i=+el.dataset.i; S.selCard=S.selCard===i?-1:i; S.selected=null;
+  if(S.pending){ const why=canPlace(S.pending.x,S.pending.y); S.pending.ok=!why; S.ghostNav=why?null:computeNav(S.pending.x,S.pending.y); }
+  if(S.selCard<0){ S.pending=null; S.ghostNav=null; }
+  paintTiles(); setGhost(); updateUI();
+});
+$('#bWave').onclick=()=>{ if(S&&S.phase==='break'){ startWave(); updateUI(); } };
+$('#bReroll').onclick=()=>{ if(S&&S.cards.length&&S.gold>=REROLL_COST){ S.gold-=REROLL_COST; rollCards(); S.pending=null; S.ghostNav=null; paintTiles(); setGhost(); updateUI(); } };
+$('#bSpeed').onclick=()=>{ if(S){ S.speed=S.speed>=3?1:S.speed+1; updateUI(); } };
+$('#bBook').onclick=()=>{ if(S&&!S.over) S.paused=true; book(); };
+$('#info').addEventListener('click',ev=>{
+  const b=ev.target.closest('button'); if(!b||!S) return;
+  if(b.dataset.a==='sell'&&S.selected){ const t=S.selected; removeTower(t); fxBurst(wx(t.x),wz(t.y),0x888888,10); S.selected=null; S.nav=computeNav(); paintTiles(); }
+  if(b.dataset.a==='pool'&&S.pool<POOL_COST.length&&S.gold>=POOL_COST[S.pool]){ S.gold-=POOL_COST[S.pool]; S.pool++; banner(`卡池升级到 ${S.pool} 级`); }
+  if(b.dataset.a==='close') S.selected=null;
+  setGhost(); updateUI();
+});
 
-// ================== 界面 ==================
+// ======================= 界面 =======================
 let bannerTimer=0;
 function banner(html,ms=1300){ const b=$('#banner'); b.innerHTML=html; b.classList.add('show'); clearTimeout(bannerTimer); bannerTimer=setTimeout(()=>b.classList.remove('show'),ms); }
-function gemInfo(g){
-  if(g.stone) return `<b>石头</b> · 只用来改变路线。花 ${STONE_COST}💰 可以拆除。`;
-  const st=stats(g);
-  const name=g.special?`✨${SPECIALS[g.special].name}`:`${COLORS[g.color].name} Lv${g.lvl}`;
-  const tag=g.special?SPECIALS[g.special].tag:COLORS[g.color].tag;
-  return `<b>${name}</b> · 伤害 ${fmt(st.dmg)} · 攻速 ${st.rate}/秒 · 射程 ${st.range.toFixed(1)} · ${tag}` + (g.isNew?'':` <span class="small">击杀 ${g.kills} · 总伤害 ${fmt(g.dmg)}</span>`);
-}
+function setHTML(el,h){ if(el._h!==h){ el._h=h; el.innerHTML=h; } }
+function towerName(k,l){ return `${COMBO[k]?'✨':''}${DEF(k).name} Lv${l}`; }
+function chips(keys){ return keys.map(k=>`<span class="chip" style="background:${hex(ELEM[k].color)}">${ELEM[k].ch}</span>`).join('+'); }
 function updateUI(){
   if(!S) return;
-  $('#sWave').textContent=`波 ${S.wave+(S.phase==='wave'?1:0)}/${S.endless?'∞':FINAL_WAVE}`;
+  $('#sWave').textContent = S.phase==='wave' ? `第 ${S.wave+1} 波 · 剩 ${S.spawnQ.length+S.enemies.length}` : `下一波 ${S.wave+1}${S.endless?'':'/'+FINAL_WAVE} · ${Math.ceil(S.breakT)}s`;
   $('#sLives').textContent=`❤ ${S.lives}`;
   $('#sGold').textContent=`💰 ${S.gold}`;
-  $('#sLuck').textContent=`🍀 ${S.luck}`;
-  $('#mod').textContent=`${S.daily?'每日挑战 · ':''}【${S.mod.name}】${S.mod.desc}`;
-  const sel=S.selected, B=[]; let msg='';
-  const btn=(a,label,cls='',dis=false,arg='')=>B.push(`<button data-a="${a}" data-arg="${arg}" class="${cls}" ${dis?'disabled':''}>${label}</button>`);
-  const luckBtn=()=>{ if(S.luck<5) btn('luck',`🍀运气+1 (${LUCK_COST[S.luck]}💰)`,'gold',S.gold<LUCK_COST[S.luck]); };
-  const speedBtn=()=>btn('speed',`⏩ ×${S.speed}`);
-
-  if(S.phase==='build'){
-    const left=batchSize()-S.batch.length;
-    if(sel) msg=gemInfo(sel);
-    else msg = S.pending ? '<b>再点一次</b>同一格确认放置（黄线是放置后的新路线）' : `点击空地放宝石，还剩 <b>${left}</b> 颗。用宝石和石头把路线绕长！`;
-    if(sel&&sel.stone) btn('unstone',`拆除石头 (${STONE_COST}💰)`,'warn',S.gold<STONE_COST);
-    luckBtn();
-  } else if(S.phase==='choose'){
-    if(sel&&sel.isNew){
-      msg=gemInfo(sel);
-      btn('keep','保留这颗','main');
-      const n=sameInBatch(sel).length;
-      if(n>=2&&sel.lvl<MAX_LV) btn('merge',`合成 → Lv${Math.min(MAX_LV,sel.lvl+(n>=4?2:1))}`,'main');
-      for(const r of recipesFor(sel)) btn('recipe',`✨${SPECIALS[r.key].name}`,'gold',false,r.key);
-    } else {
-      msg = sel ? gemInfo(sel)+'<br>' : '';
-      msg += '点一颗<b>闪烁的新宝石</b>：保留它，其余变石头。两颗相同可合成升级！';
+  $('#bSpeed').textContent=`×${S.speed}`;
+  $('#mod').textContent=`${S.daily?'每日挑战 · ':''}本局词条【${S.mod.name}】${S.mod.desc}`;
+  $('#bWave').disabled=S.phase!=='break';
+  $('#bWave').innerHTML=S.phase==='break'?'开战':'战斗中';
+  $('#bReroll').disabled=!S.cards.length||S.gold<REROLL_COST;
+  // 卡牌
+  const cardsEl=$('#cards');
+  if(S.cards.length){
+    const sig=S.cards.map(c=>c.key+c.lvl).join()+S.selCard;
+    if(cardsEl.dataset.sig!==sig){
+      cardsEl.dataset.sig=sig;
+      cardsEl.innerHTML=S.cards.map((c,i)=>{ const d=ELEM[c.key];
+        return `<div class="card${i===S.selCard?' sel':''}" data-i="${i}">${c.lvl>1?`<span class="lv">Lv${c.lvl}</span>`:''}<div class="orb" style="background:${hex(d.color)};color:${hex(d.color)}"><span style="color:#111">${d.ch}</span></div><div class="nm">${d.name}</div><div class="ds">${d.desc}</div></div>`; }).join('')+'<div id="cool"><div id="cooltx"></div><div id="coolbar"><div id="coolfill"></div></div></div>';
     }
-  } else if(S.phase==='ready'){
-    msg = sel ? gemInfo(sel) : '准备就绪！可以拆石头调整路线，或者升级运气。';
-    btn('start',`▶ 开始第 ${S.wave+1} 波`,'main');
-    if(sel&&sel.stone) btn('unstone',`拆除 (${STONE_COST}💰)`,'warn',S.gold<STONE_COST);
-    luckBtn();
-  } else if(S.phase==='wave'){
-    msg = sel ? gemInfo(sel) : `第 ${S.wave+1} 波进行中… 剩余 ${S.spawnQ.length+S.enemies.length} 只`;
-    speedBtn();
+  } else if(cardsEl.dataset.sig!=='cool'){
+    cardsEl.dataset.sig='cool';
+    cardsEl.innerHTML='<div class="card" style="opacity:.35"></div><div class="card" style="opacity:.35"></div><div class="card" style="opacity:.35"></div><div id="cool" class="show"><div id="cooltx"></div><div id="coolbar"><div id="coolfill"></div></div></div>';
   }
-  $('#msg').innerHTML=msg; $('#btns').innerHTML=B.join('');
+  if(!S.cards.length){ $('#cooltx').textContent=`新卡牌 ${Math.max(0,S.cool).toFixed(1)}s`; $('#coolfill').style.width=`${100*(1-Math.max(0,S.cool)/S.coolMax)}%`; }
+  // 提示 / 信息
+  const info=$('#info'), hint=$('#hint');
+  if(S.selected){
+    const t=S.selected, st=stats(t), d=st.d;
+    const extra=[d.poison?`毒 ${fmt(st.poison)}/秒`:'', d.burn?`灼烧 ${fmt(st.burn)}/秒`:''].filter(Boolean).join(' · ');
+    const pc=S.pool<POOL_COST.length?POOL_COST[S.pool]:0;
+    setHTML(info,`<b>${towerName(t.key,t.lvl)}</b> ${COMBO[t.key]?chips(COMBO[t.key].from):''}<br>伤害 ${fmt(st.dmg)} · 攻速 ${st.rate}/秒 · 射程 ${st.range.toFixed(1)}${extra?' · '+extra:''}<br><span class="small">${d.desc} · 击杀 ${t.kills} · 总伤害 ${fmt(t.dmg)}</span>
+      <div class="row"><button class="warn" data-a="sell">拆除</button>${pc?`<button class="gold" data-a="pool" ${S.gold<pc?'disabled':''}>卡池升级 ${pc}💰</button>`:''}<button data-a="close">关闭</button></div>`);
+    info.classList.add('show'); hint.textContent='';
+  } else {
+    info.classList.remove('show');
+    const c=S.cards[S.selCard];
+    let h='';
+    if(c&&S.pending&&S.pending.ok){ const pm=previewMerge(c.key,c.lvl,S.pending.x,S.pending.y); h=(pm?pm+'，':'')+'再点一次确认放置'; }
+    else if(c) h=`点击空地放置 ${c.lvl>1?'Lv'+c.lvl+' ':''}${ELEM[c.key].name}（黄色是新路线）`;
+    else if(S.cards.length) h='选一张卡牌 · 三个相连同类同级塔会自动合成';
+    else h='冷却中… 点塔可查看、拆除或升级卡池';
+    setHTML(hint,h);
+  }
 }
 
-// ================== 菜单 / 结算 ==================
-function bestKey(daily){ return daily?`gemmaze_daily_${today()}`:'gemmaze_best'; }
+// ======================= 菜单 =======================
+function bestKey(daily){ return daily?`gemmaze3d_daily_${today()}`:'gemmaze3d_best'; }
 function getBest(daily){ try{ return +(localStorage.getItem(bestKey(daily))||0); }catch(e){ return 0; } }
-function showOverlay(html){ $('#card').innerHTML=html; $('#overlay').classList.remove('hide'); }
+function showOverlay(html){ $('#pnl').innerHTML=html; $('#overlay').classList.remove('hide'); $('#pnl').scrollTop=0; }
 function hideOverlay(){ $('#overlay').classList.add('hide'); }
+function bookHtml(){
+  return `<h3>七种元素塔</h3><div class="list">${EKEYS.map(k=>`<div><span class="chip" style="background:${hex(ELEM[k].color)}">${ELEM[k].ch}</span> <b>${ELEM[k].name}</b> · ${ELEM[k].desc}</div>`).join('')}</div>
+  <h3>组合塔（三种元素、同等级、相连）</h3><div class="list">${Object.values(COMBO).map(c=>`<div>${chips(c.from)} → <b style="color:${hex(c.color)}">${c.name}</b><br><span class="small">${c.desc}</span></div>`).join('')}</div>`;
+}
+function book(){
+  showOverlay(`<h2>📖 图鉴</h2><p>三个<b>相连</b>的同类同级塔会自动合成为 Lv+1（最高 Lv${MAX_LV}），可连锁。三种不同元素的同级塔相连，会合成组合塔。</p>${bookHtml()}<div class="btncol"><button class="main" id="bClose">继续</button></div>`);
+  $('#bClose').onclick=()=>{ S.paused=false; hideOverlay(); };
+}
 function menu(){
-  showOverlay(`<h1>宝石迷宫</h1><div class="small">摆迷宫 · 赌宝石 · 合成神器</div>
-  <p>① 每回合在空地放 4 颗<b>随机宝石</b>，怪物会绕开它们走。<br>
-  ② 放完后<b>只能保留 1 颗</b>，其余变成石头，石头也能挡路。<br>
-  ③ 两颗同色同级的新宝石可以<b>合成升级</b>；集齐特定组合还能做出<b>特殊宝石</b>。<br>
-  ④ 怪物要依次经过 起→1→2→终，路线越长越好打。撑过 ${FINAL_WAVE} 波就通关！</p>
-  <p class="small">配方：熔岩核心＝红2+黄2+白1 ｜ 寒霜之心＝蓝2+白2+紫1 ｜ 毒蛇之牙＝绿2+紫2+红1</p>
-  <div class="btncol"><button class="main" id="bRand">随机开局</button><button id="bDaily">每日挑战（今日最佳 ${getBest(true)}）</button></div>
+  showOverlay(`<h1>宝石迷宫</h1><div class="small">三选一 · 摆迷宫 · 三连合成</div>
+  <p>① 底部每次给出 <b>3 张元素塔</b>，选一张放到空地上，之后进入<b>冷却</b>才会出新卡。<br>
+  ② 塔会挡路，怪物按 起→1→2→终 绕行。把路线摆得越长越好打，但不能完全堵死。<br>
+  ③ <b>三个相连的同类同级塔</b>自动合成下一级，还能连锁。<br>
+  ④ <b>三种不同元素</b>的同级塔相连，会合成强力的<b>组合塔</b>。撑过 ${FINAL_WAVE} 波通关！</p>
+  <div class="btncol"><button class="main" id="bRand">随机开局</button><button id="bDaily">每日挑战（今日最佳 ${getBest(true)}）</button><button id="bBook2">📖 查看图鉴</button></div>
   <div class="small" style="margin-top:10px">历史最佳：${getBest(false)}</div>`);
   $('#bRand').onclick=()=>newGame(false); $('#bDaily').onclick=()=>newGame(true);
+  $('#bBook2').onclick=()=>{ showOverlay(`<h2>📖 图鉴</h2>${bookHtml()}<div class="btncol"><button class="main" id="bBack">返回</button></div>`); $('#bBack').onclick=menu; };
 }
 function finish(win){
-  const sc=score(), k=bestKey(S.daily), best=Math.max(getBest(S.daily),sc);
-  try{ localStorage.setItem(k,best); }catch(e){}
+  const sc=score(), best=Math.max(getBest(S.daily),sc);
+  try{ localStorage.setItem(bestKey(S.daily),best); }catch(e){}
   if(!win) S.over=true;
   showOverlay(`<h2>${win?'🎉 通关！':'💥 防线失守'}</h2>
     <div style="font-size:15px;line-height:1.8">坚持了 <b>${S.wave}</b> 波 · 击杀 <b>${S.kills}</b><br>得分 <b style="font-size:22px">${sc}</b><br><span class="small">${S.daily?'今日':'历史'}最佳 ${best}</span></div>
@@ -572,23 +743,24 @@ function finish(win){
   $('#bAgain').onclick=()=>newGame(S.daily); $('#bMenu').onclick=menu;
 }
 
-// ================== 主循环 ==================
+// ======================= 主循环 =======================
 let lastT=performance.now(), uiT=0;
 function loop(now){
-  const raw=Math.min(0.1,(now-lastT)/1000); lastT=now; T+=raw;
-  if(S&&$('#overlay').classList.contains('hide')){
-    const total=raw*S.speed, steps=Math.ceil(total/(1/60));
-    const wasWave=S.phase==='wave';
+  const raw=Math.min(0.1,(now-lastT)/1000); lastT=now;
+  let dt=0;
+  if(S&&!S.paused&&$('#overlay').classList.contains('hide')){
+    const total=raw*S.speed, steps=Math.ceil(total/(1/60)); dt=total;
     for(let i=0;i<steps;i++) update(total/steps);
-    uiT+=raw;
-    if(wasWave&&(uiT>0.25||S.phase!=='wave')){ uiT=0; updateUI(); }
+    uiT+=raw; if(uiT>0.2){ uiT=0; updateUI(); }
   }
-  draw();
+  sync(S&&!S.paused?Math.max(dt,raw):raw);
+  renderer.render(scene,camera);
   requestAnimationFrame(loop);
 }
-window.addEventListener('resize',resize);
+new ResizeObserver(resize).observe(stage);
 resize(); menu(); requestAnimationFrame(loop);
-window.__game={get S(){return S}, newGame, act, update, tryPlace, fullPath, startWave};
+window.__game={get S(){return S}, newGame, update, place, canPlace, computeNav, startWave, previewMerge, detect, COMBO, ELEM, paintTiles, setGhost, updateUI};
+}
 </script>
 </body>
 </html>
