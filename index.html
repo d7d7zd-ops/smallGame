@@ -385,7 +385,7 @@ function newGame(daily){
   rng = mulberry32(seed);
   const mod = MODS[Math.floor(rng()*MODS.length)];
   S = {daily, seed, mod, wave:0, lives:20, gold:0, pool:0, kills:0, over:false, endless:false, found:0,
-       phase:'break', breakT:30, grid:Array.from({length:ROWS},()=>Array(COLS).fill(null)),
+       phase:'break', breakT:30, waiting:true, grid:Array.from({length:ROWS},()=>Array(COLS).fill(null)),
        cards:[], cool:0, coolMax:1, selCard:-1, pending:null, selected:null,
        enemies:[], spawnQ:[], spawnT:0, speed:1, nav:null, ghost:null, ghostNav:null};
   if(mod.id==='tough') S.lives+=10;
@@ -466,6 +466,7 @@ function place(x,y){
   if(discover(t.idt)) S.found++;
   fxBurst(wx(x),wz(y),ELEM[c.el].color,10);
   S.cards=[]; S.selCard=-1; S.pending=null; S.cool=S.coolMax=coolTime();
+  if(S.waiting){ S.waiting=false; S.breakT=0; startWave(); } // 放下第一座塔立即开战
   resolve(t);
   S.nav=computeNav(); paintTiles();
   return true;
@@ -504,6 +505,7 @@ function waveDef(n){
 }
 function startWave(){
   if(S.phase!=='break') return;
+  S.waiting=false;
   const n=S.wave+1, d=waveDef(n);
   S.spawnQ=d.q; S.spawnT=0; S.phase='wave';
   banner(`第 ${n} 波 · ${ENEMY_NAME[d.type]}`);
@@ -605,7 +607,7 @@ function fire(t,targets){
 function update(dt){
   if(S.over) return;
   if(!S.cards.length){ S.cool-=dt; if(S.cool<=0){ rollCards(); updateUI(); } }
-  if(S.phase==='break'){ S.breakT-=dt; if(S.breakT<=0) startWave(); return; }
+  if(S.phase==='break'){ if(S.waiting) return; S.breakT-=dt; if(S.breakT<=0) startWave(); return; }
 
   S.spawnT-=dt;
   if(S.spawnQ.length&&S.spawnT<=0){ spawn(S.spawnQ.shift()); S.spawnT=S.spawnQ.length?S.spawnQ[0].gap:0; }
@@ -780,7 +782,7 @@ const chip = e => `<span class="chip" style="background:${hex(ELEM[e].color)}">$
 const chips = els => els.map(chip).join('');
 function updateUI(){
   if(!S) return;
-  $('#sWave').textContent = S.phase==='wave' ? `第 ${S.wave+1} 波 · 剩 ${S.spawnQ.length+S.enemies.length}` : `下一波 ${S.wave+1}${S.endless?'':'/'+FINAL_WAVE} · ${Math.ceil(S.breakT)}s`;
+  $('#sWave').textContent = S.phase==='wave' ? `第 ${S.wave+1} 波 · 剩 ${S.spawnQ.length+S.enemies.length}` : S.waiting ? `放塔后开战` : `下一波 ${S.wave+1}${S.endless?'':'/'+FINAL_WAVE} · ${Math.ceil(S.breakT)}s`;
   $('#sLives').textContent=`❤ ${S.lives}`;
   $('#sGold').textContent=`💰 ${S.gold}`;
   $('#bSpeed').textContent=`×${S.speed}`;
@@ -826,6 +828,7 @@ function updateUI(){
     if(S.pending&&S.pending.ok&&(c||wall)){ const pm=c?previewMerge(c,S.pending.x,S.pending.y):''; h=(pm?pm+'，':'')+'再点一次确认'; }
     else if(wall) h=`点击空地放石墙（${WALL_COST}💰，不进冷却）`;
     else if(c) h=`点击空地放置 ${c.lvl>1?'Lv'+c.lvl+' ':''}${ELEM[c.el].name}`;
+    else if(S.waiting) h='选一张卡牌放到地图上，<b>放下后立即开战</b>';
     else if(S.cards.length) h='任意三个<b>相连的同级塔</b>会自动合成，元素不同会合成新塔';
     else h='冷却中… 点塔可查看元素反应';
     setHTML(hint,h);
