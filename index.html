@@ -739,28 +739,60 @@ function refreshPending(){
   if(!S.pending) return;
   const why=canPlace(S.pending.x,S.pending.y); S.pending.ok=!why; S.ghostNav=why?null:computeNav(S.pending.x,S.pending.y);
 }
+// 选卡后：移动（拖动/悬停）显示虚影与攻击范围；点一下或拖到位置松手即放置
+const drag={on:false,fromCard:false,downCell:null,moved:false};
+const placing=()=>S&&!S.over&&S.selCard>=0&&(S.selCard===3||S.cards[S.selCard]);
+function aimAt(c){
+  const key=c&&!S.grid[c.y][c.x]?c.x+','+c.y:'';
+  const cur=S.pending?S.pending.x+','+S.pending.y:'';
+  if(key===cur) return;
+  if(key){ S.pending={x:c.x,y:c.y}; S.selected=null; refreshPending(); } else { S.pending=null; S.ghostNav=null; }
+  paintTiles(); setGhost(); updateUI();
+}
+function overStage(ev){ const r=stage.getBoundingClientRect(); return ev.clientX>=r.left&&ev.clientX<=r.right&&ev.clientY>=r.top&&ev.clientY<=r.bottom; }
 cv.addEventListener('pointerdown',ev=>{
   if(!S||S.over) return;
   const c=cellAt(ev.clientX,ev.clientY);
-  if(!c){ clearSel(); return; }
+  drag.on=true; drag.fromCard=false; drag.downCell=c; drag.moved=false;
+  if(placing()) aimAt(c);
+});
+document.addEventListener('pointermove',ev=>{
+  if(!placing()) return;
+  if(drag.on&&drag.fromCard&&!overStage(ev)) return;
+  if(!overStage(ev)){ if(!drag.on) aimAt(null); return; }
+  const c=cellAt(ev.clientX,ev.clientY);
+  if(drag.on&&drag.downCell&&c&&(c.x!==drag.downCell.x||c.y!==drag.downCell.y)) drag.moved=true;
+  aimAt(c);
+});
+document.addEventListener('pointerup',ev=>{
+  if(!drag.on||!S) return;
+  drag.on=false;
+  if(!overStage(ev)){
+    const el=document.elementFromPoint(ev.clientX,ev.clientY);
+    if(drag.fromCard&&drag.wasSel&&el&&el.closest('.card.sel')) clearSel(); // 再点已选中的卡牌 = 取消
+    return;
+  }
+  const c=cellAt(ev.clientX,ev.clientY);
+  if(!c){ if(!drag.fromCard) clearSel(); return; }
   const o=S.grid[c.y][c.x];
-  if(S.selCard>=0&&!o){
-    if(S.pending&&S.pending.x===c.x&&S.pending.y===c.y&&S.pending.ok){ place(c.x,c.y); S.ghostNav=null; }
-    else {
-      S.pending={x:c.x,y:c.y}; S.selected=null; refreshPending();
-      if(!S.pending.ok) banner(canPlace(c.x,c.y),900);
-    }
-  } else if(o){ S.selected=S.selected===o?null:o; S.pending=null; S.ghostNav=null; }
-  else clearSel(true);
+  if(placing()&&!o){
+    aimAt(c);
+    if(S.pending&&S.pending.ok){ place(c.x,c.y); S.ghostNav=null; if(!placing()) S.pending=null; }
+    else banner(canPlace(c.x,c.y),900);
+  } else if(o&&!drag.fromCard&&!drag.moved){ S.selected=S.selected===o?null:o; S.pending=null; S.ghostNav=null; }
+  else if(!o&&!placing()) clearSel(true);
   paintTiles(); setGhost(); updateUI();
 });
+cv.addEventListener('pointerleave',ev=>{ if(S&&!drag.on&&ev.pointerType==='mouse'&&placing()) aimAt(null); });
 function clearSel(keepCard){ S.selected=null; S.pending=null; S.ghostNav=null; if(!keepCard) S.selCard=-1; paintTiles(); setGhost(); updateUI(); }
 function pickSlot(i){
   S.selCard=S.selCard===i?-1:i; S.selected=null;
   if(S.selCard<0){ S.pending=null; S.ghostNav=null; } else refreshPending();
   paintTiles(); setGhost(); updateUI();
 }
-$('#cards').addEventListener('click',ev=>{ const el=ev.target.closest('.card[data-i]'); if(el&&S) pickSlot(+el.dataset.i); });
+$('#cards').addEventListener('pointerdown',ev=>{ const el=ev.target.closest('.card[data-i]'); if(!el||!S) return;
+  const i=+el.dataset.i; drag.wasSel=S.selCard===i; if(!drag.wasSel) pickSlot(i);
+  drag.on=true; drag.fromCard=true; drag.downCell=null; drag.moved=false; });
 $('#bWall').onclick=()=>{ if(S) pickSlot(3); };
 $('#bWave').onclick=()=>{ if(S&&S.phase==='break'){ startWave(); updateUI(); } };
 $('#bReroll').onclick=()=>{ if(S&&S.cards.length&&S.gold>=REROLL_COST){ S.gold-=REROLL_COST; rollCards(); refreshPending(); paintTiles(); setGhost(); updateUI(); } };
@@ -825,9 +857,9 @@ function updateUI(){
     info.classList.remove('show');
     const c=S.cards[S.selCard], wall=S.selCard===3;
     let h='';
-    if(S.pending&&S.pending.ok&&(c||wall)){ const pm=c?previewMerge(c,S.pending.x,S.pending.y):''; h=(pm?pm+'，':'')+'再点一次确认'; }
-    else if(wall) h=`点击空地放石墙（${WALL_COST}💰，不进冷却）`;
-    else if(c) h=`点击空地放置 ${c.lvl>1?'Lv'+c.lvl+' ':''}${ELEM[c.el].name}`;
+    if(S.pending&&S.pending.ok&&(c||wall)){ const pm=c?previewMerge(c,S.pending.x,S.pending.y):''; h=(pm?pm+'，':'')+'点击或松手放置'; }
+    else if(wall) h=`点击空地放石墙（${WALL_COST}💰，不进冷却，可连续放）`;
+    else if(c) h=`移动查看位置，点击空地放置 ${c.lvl>1?'Lv'+c.lvl+' ':''}${ELEM[c.el].name}（再点卡牌取消）`;
     else if(S.waiting) h='选一张卡牌放到地图上，<b>放下后立即开战</b>';
     else if(S.cards.length) h='任意三个<b>相连的同级塔</b>会自动合成，元素不同会合成新塔';
     else h='冷却中… 点塔可查看元素反应';
