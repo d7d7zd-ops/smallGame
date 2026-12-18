@@ -590,7 +590,7 @@ RUNE_TEX.colorSpace=THREE.NoColorSpace;
 const fsCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1), fsScene=new THREE.Scene(), fsQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2)); fsScene.add(fsQuad);
 const VS='varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 const brightMat=new THREE.ShaderMaterial({uniforms:{t:{value:null},thr:{value:1.1}},vertexShader:VS,
-  fragmentShader:'uniform sampler2D t; uniform float thr; varying vec2 vUv; void main(){ vec3 c=texture2D(t,vUv).rgb; float l=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(thr,thr+0.8,l),1.); }',depthTest:false,depthWrite:false});
+  fragmentShader:'uniform sampler2D t; uniform float thr; varying vec2 vUv; void main(){ vec3 c=texture2D(t,vUv).rgb; if(c.r!=c.r||c.g!=c.g||c.b!=c.b) c=vec3(0.); c=clamp(c,0.,32.); float l=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(thr,thr+0.8,l),1.); }',depthTest:false,depthWrite:false});
 const blurMat=new THREE.ShaderMaterial({uniforms:{t:{value:null},dir:{value:new THREE.Vector2()}},vertexShader:VS,
   fragmentShader:`uniform sampler2D t; uniform vec2 dir; varying vec2 vUv; void main(){
     vec3 c=texture2D(t,vUv).rgb*0.227;
@@ -599,12 +599,12 @@ const blurMat=new THREE.ShaderMaterial({uniforms:{t:{value:null},dir:{value:new 
     gl_FragColor=vec4(c,1.); }`,depthTest:false,depthWrite:false});
 const compMat=new THREE.ShaderMaterial({uniforms:{t:{value:null},b1:{value:null},b2:{value:null},b3:{value:null},str:{value:0.75},time:{value:0}},vertexShader:VS,
   fragmentShader:`uniform sampler2D t,b1,b2,b3; uniform float str,time; varying vec2 vUv;
-    void main(){ vec3 c=texture2D(t,vUv).rgb;
+    void main(){ vec3 c=texture2D(t,vUv).rgb; if(c.r!=c.r||c.g!=c.g||c.b!=c.b) c=vec3(0.); c=clamp(c,0.,64.);
       vec3 b=texture2D(b1,vUv).rgb*0.9+texture2D(b2,vUv).rgb*0.8+texture2D(b3,vUv).rgb*0.7;
       c+=b*str;
       float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,1.12);           // 轻微提饱和
       c*=mix(vec3(1.0),vec3(1.02,0.98,1.06),0.5);                              // 冷紫色调
-      float v=smoothstep(0.95,0.32,distance(vUv,vec2(.5,.52))); c*=mix(0.5,1.0,v); // 暗角
+      float v=(1.0-smoothstep(0.32,0.95,distance(vUv,vec2(.5,.52)))); c*=mix(0.5,1.0,v); // 暗角
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -716,8 +716,8 @@ scene.add(tiles);
 const ribbonMat=c=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,uniforms:{time:{value:0},col:{value:new THREE.Color(c)}},
   vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader:`uniform float time; uniform vec3 col; varying vec2 vUv;
-    void main(){ float v=abs(vUv.y-0.5)*2.; float edge=smoothstep(1.,0.75,v)*0.35;
-      float f=fract(vUv.x*1.6-time*1.2); float chev=smoothstep(0.12,0.0,abs(f-0.5-v*0.25))*smoothstep(1.,0.4,v);
+    void main(){ float v=abs(vUv.y-0.5)*2.; float edge=(1.0-smoothstep(0.75,1.,v))*0.35;
+      float f=fract(vUv.x*1.6-time*1.2); float chev=(1.0-smoothstep(0.0,0.12,abs(f-0.5-v*0.25)))*(1.0-smoothstep(0.4,1.,v));
       gl_FragColor=vec4(col*(edge*0.8+chev*1.8),1.); }`});
 const RIB={path:null,prev:null,mats:{path:ribbonMat(0x4fc3ff),prev:ribbonMat(0xffc24a)}};
 function buildRibbon(points,mat){
@@ -742,7 +742,7 @@ const portalMat=c=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,b
   vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader:`uniform float time; uniform vec3 col; varying vec2 vUv;
     void main(){ vec2 p=vUv-0.5; float r=length(p)*2.; float a=atan(p.y,p.x);
-      float sw=sin(a*3.+r*10.-time*4.)*0.5+0.5; float m=smoothstep(1.,0.75,r)*(0.35+0.65*sw)*smoothstep(0.,0.3,r);
+      float sw=sin(a*3.+r*10.-time*4.)*0.5+0.5; float m=(1.0-smoothstep(0.75,1.,r))*(0.35+0.65*sw)*smoothstep(0.,0.3,r);
       gl_FragColor=vec4(col*m*2.2,1.); }`});
 const runeMat=c=>new THREE.MeshBasicMaterial({map:RUNE_TEX,color:new THREE.Color(c).multiplyScalar(2.2),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
 function labelSprite(txt,col){ const t=canvasTex(128,128,(g)=>{ const r=g.createRadialGradient(64,64,10,64,64,60); r.addColorStop(0,col); r.addColorStop(1,'rgba(0,0,0,.85)');
@@ -783,8 +783,8 @@ const motes=(()=>{ const n=160, pos=new Float32Array(n*3), sd=new Float32Array(n
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('seed',new THREE.BufferAttribute(sd,1));
   const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{time:{value:0},scale:{value:300}},
     vertexShader:`attribute float seed; uniform float time,scale; varying float vA; void main(){ vec3 p=position; p.y=mod(p.y+time*0.15+seed,5.)-0.2; p.x+=sin(time*0.5+seed)*0.3;
-      vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; vA=(0.5+0.5*sin(time*2.+seed*3.))*smoothstep(0.,1.,p.y)*smoothstep(5.,3.5,p.y); gl_PointSize=0.07*scale/-mv.z; }`,
-    fragmentShader:'varying float vA; void main(){ float d=length(gl_PointCoord-0.5); gl_FragColor=vec4(vec3(0.6,0.8,1.5)*smoothstep(0.5,0.,d)*vA,1.); }'});
+      vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; vA=(0.5+0.5*sin(time*2.+seed*3.))*smoothstep(0.,1.,p.y)*(1.0-smoothstep(3.5,5.,p.y)); gl_PointSize=0.07*scale/-mv.z; }`,
+    fragmentShader:'varying float vA; void main(){ float d=length(gl_PointCoord-0.5); gl_FragColor=vec4(vec3(0.6,0.8,1.5)*(1.0-smoothstep(0.,0.5,d))*vA,1.); }'});
   const p=new THREE.Points(g,m); p.frustumCulled=false; scene.add(p); return p; })();
 
 // ---------- 通用材质 ----------
@@ -940,7 +940,7 @@ pGeo.setAttribute('position',new THREE.BufferAttribute(PP.pos,3)); pGeo.setAttri
 pGeo.setAttribute('size',new THREE.BufferAttribute(PP.size,1)); pGeo.setAttribute('alpha',new THREE.BufferAttribute(PP.alpha,1));
 const pMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,vertexColors:true,uniforms:{scale:{value:300}},
   vertexShader:'attribute float size,alpha; uniform float scale; varying vec3 vC; varying float vA; void main(){ vC=color; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; gl_PointSize=size*scale/-mv.z; }',
-  fragmentShader:'varying vec3 vC; varying float vA; void main(){ float d=length(gl_PointCoord-0.5); float a=smoothstep(0.5,0.0,d); gl_FragColor=vec4(vC*a*vA*2.2,1.); }'});
+  fragmentShader:'varying vec3 vC; varying float vA; void main(){ float d=length(gl_PointCoord-0.5); float a=(1.0-smoothstep(0.0,0.5,d)); gl_FragColor=vec4(vC*a*vA*2.2,1.); }'});
 const pts=new THREE.Points(pGeo,pMat); pts.frustumCulled=false; pts.renderOrder=4; scene.add(pts);
 const _pc=new THREE.Color();
 function emit(x,y,z,vx,vy,vz,c,size,life,grav=-4){
@@ -1597,7 +1597,7 @@ function setGhost(){
   } else if(S&&S.selected&&!S.selected.wall) tgt={x:S.selected.x,y:S.selected.y,r:S.selected.st.range};
   if(!rangeRing){ rangeRing=new THREE.Mesh(new THREE.CircleGeometry(1,64),new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{time:{value:0}},
       vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader:'uniform float time; varying vec2 vUv; void main(){ float r=length(vUv-0.5)*2.; float a=atan(vUv.y-0.5,vUv.x-0.5); float edge=smoothstep(0.94,0.985,r)*smoothstep(1.,0.985,r); float dash=step(0.5,fract(a*10./6.2832+time*0.15)); float fill=0.06+0.08*smoothstep(0.4,1.,r); gl_FragColor=vec4(vec3(0.6,0.85,1.)*(edge*(0.6+0.8*dash)*1.6+fill),1.); }'}));
+      fragmentShader:'uniform float time; varying vec2 vUv; void main(){ float r=length(vUv-0.5)*2.; float a=atan(vUv.y-0.5,vUv.x-0.5); float edge=smoothstep(0.94,0.985,r)*(1.0-smoothstep(0.985,1.,r)); float dash=step(0.5,fract(a*10./6.2832+time*0.15)); float fill=0.06+0.08*smoothstep(0.4,1.,r); gl_FragColor=vec4(vec3(0.6,0.85,1.)*(edge*(0.6+0.8*dash)*1.6+fill),1.); }'}));
     rangeRing.rotation.x=-Math.PI/2; rangeRing.renderOrder=3; scene.add(rangeRing); }
   rangeRing.visible=!!tgt; if(tgt){ rangeRing.position.set(wx(tgt.x),0.1,wz(tgt.y)); rangeRing.scale.set(tgt.r,tgt.r,tgt.r); }
 }
