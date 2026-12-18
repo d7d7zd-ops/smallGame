@@ -82,6 +82,9 @@
   .opt b{font-size:14px}
   .opt span{font-size:12px;color:#c7cdf5}
   .opt.on{border-color:#ffd23f;background:#2a2a52}
+  .bar{height:6px;border-radius:3px;background:#262d58;overflow:hidden;margin-top:4px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#3ddc84,#ffd23f)}
+  .dim{opacity:.5}
   .asc{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}
   .asc .lv{padding:6px 0;min-height:38px}
   .asc .lv.on{background:#ffd23f;color:#111}
@@ -741,16 +744,17 @@ function newGame(opts={}){
   rng = mulberry32(seed);
   const mod = MODS[Math.floor(rng()*MODS.length)];
   let mapId = tut?'plain':(opts.map||setup.map);
-  if(daily||mapId==='random'||!MAPS.find(m=>m.id===mapId)) mapId=MAPS[Math.floor(rng()*MAPS.length)].id;
+  if(daily) mapId=MAPS[Math.floor(rng()*MAPS.length)].id;
+  else if(mapId==='random'||!MAPS.find(m=>m.id===mapId)||!isOpen(mapId)){ const open=MAPS.filter(m=>isOpen(m.id)); mapId=open[Math.floor(rng()*open.length)].id; }
   const map=MAPS.find(m=>m.id===mapId);
-  const cmd = tut?'guard':(opts.cmd||setup.cmd);
+  let cmd = tut?'guard':(opts.cmd||setup.cmd); if(!isOpen(cmd)) cmd='guard';
   const asc = tut?1:Math.min(ascUnlocked(),opts.asc||setup.asc||1);
   CP=map.cp.map(c=>[...c]); calcFlyTail();
   S = {daily, seed, mod, map, cmd, asc, wave:0, lives:20, gold:0, pool:0, kills:0, over:false, endless:false, found:0,
        phase:'break', breakT:30, waiting:true, grid:Array.from({length:ROWS},()=>Array(COLS).fill(null)),
        cards:[], cool:0, coolMax:1, selCard:-1, pending:null, selected:null,
        enemies:[], spawnQ:[], spawnT:0, pendingSpawn:[], speed:1, bonds:null, bondFlash:null, nav:null, ghost:null, ghostNav:null,
-       runes:[], runePick:null, runeRerolled:false, coolRed:0, lifeBuys:0, lastInterest:0,
+       rs:{leaks:0,walls:0,maxLv:1}, newAch:[], runes:[], runePick:null, runeRerolled:false, coolRed:0, lifeBuys:0, lastInterest:0,
        power:new Set((map.power||[]).map(([x,y])=>y*COLS+x)), skillCd:0, buffT:0, aegisT:0};
   // 地形
   for(const [x,y] of map.rocks||[]) makeRock(x,y);
@@ -768,10 +772,12 @@ function newGame(opts={}){
   if(C('guard')) S.lives+=10;
   if(C('alch')) S.gold+=30;
   if(A(3)) S.lives-=5;
+  let supplyMsg='';
+  if(!tut&&META.supply>0){ META.supply--; saveMeta(); S.gold+=SUPPLY_GOLD; supplyMsg=` · 补给箱 +${SUPPLY_GOLD}💰`; }
   S.startLives=S.lives;
   S.nav=computeNav(); rollCards(); calcBonds();
   hideOverlay(); paintTiles(); setGhost();
-  banner(`${CMD[cmd].icon} ${CMD[cmd].name} · 地图【${map.name}】 · 难度 ${asc}<br><span class="small">词条【${mod.name}】${mod.desc}</span>`,2600);
+  banner(`${CMD[cmd].icon} ${CMD[cmd].name} · 地图【${map.name}】 · 难度 ${asc}<br><span class="small">词条【${mod.name}】${mod.desc}${supplyMsg}</span>`,2600);
   if(tut) tutStart(); else tutRender();
   updateUI();
 }
@@ -835,6 +841,7 @@ function statsFor(t,lv){
 function setTowerData(t){ t.idt=identify(t.w); t.st=statsFor(t,S.bonds?S.bonds.lv:{}); }
 // 场上变化后重算羁绊，并给所有塔刷新属性
 function calcBonds(){
+  setTimeout(()=>{ if(S&&!S.tut) checkAch(); },0);
   const towers=allTowers(), cnt=countBonds(towers), lv={}, old=S.bonds?S.bonds.lv:{};
   if(R('affinity')) for(const e of EKEYS) if(cnt[e]>0) cnt[e]++;
   if(C('fire')&&cnt.fire>0) cnt.fire++;
@@ -860,13 +867,13 @@ function place(x,y){
   if(S.selCard===WALL){
     if(S.gold<wallCost()){ banner('金币不够'); return false; }
     const why=canPlace(x,y); if(why){ banner(why); return false; }
-    S.gold-=wallCost(); makeWall(x,y); fxBurst(wx(x),wz(y),0x9098b8,8); sfx('wall');
+    S.gold-=wallCost(); S.rs.walls++; makeWall(x,y); fxBurst(wx(x),wz(y),0x9098b8,8); sfx('wall');
     S.pending=null; S.nav=computeNav(); paintTiles(); return true;
   }
   const c=S.cards[S.selCard]; if(!c) return false;
   const why=canPlace(x,y); if(why){ banner(why); return false; }
   const t=makeTower(cardW(c),c.lvl,x,y); t.pulse=1;
-  if(discover(t.idt)) S.found++;
+  if(discover(t.idt)){ S.found++; track('disc'); }
   fxBurst(wx(x),wz(y),ELEM[c.el].color,10); sfx('place');
   if(S.tut&&S.tut.step<=1) tutNext(2);
   S.cards=[]; S.selCard=-1; S.pending=null; S.cool=S.coolMax=coolTime();
@@ -883,7 +890,8 @@ function resolve(t){
     if(C('alch')&&t.lvl<MAX_LV&&Math.random()<0.2){ t.lvl++; for(const e in t.w) t.w[e]*=3; banner('⚗️ 炼金：额外升级！',900); }
     setTowerData(t);
     if(R('alchemy')) S.gold+=4*t.lvl;
-    const isNew=discover(t.idt); if(isNew) S.found++;
+    const isNew=discover(t.idt); if(isNew){ S.found++; track('disc'); }
+    track('merges'); if(t.idt.kind===3) track('triple'); S.rs.maxLv=Math.max(S.rs.maxLv,t.lvl); if(chain>=1) S.rs.chain2=true;
     sfx('merge',chain); if(isNew) sfx('discover');
     fxPillar(wx(t.x),wz(t.y),t.st.color); slowmo(isNew?0.7:0.4); shake(isNew?0.12:0.07);
     floater(wx(t.x),wz(t.y),`Lv${m.lvl}${isNew?' 🆕':''}`,'crit big',1.2);
@@ -960,6 +968,7 @@ function waveEnd(){
   const bonus=8+S.wave*2, rate=R('compound')?8:10, cap=(R('compound')?10:5)-(A(6)?2:0);
   const interest=Math.min(cap,Math.floor(S.gold/rate));
   S.gold+=bonus+interest; S.lastInterest=interest; sfx('coin');
+  track('wave',S.wave); META.st.maxWave=Math.max(META.st.maxWave,S.wave); checkAch(); saveMeta();
   if(R('spring')) S.lives++;
   if(C('guard')) S.lives++;
   S.phase='break'; S.breakT=12;
@@ -971,14 +980,14 @@ const score = () => Math.round((S.wave*100 + S.kills*2 + S.found*50 + (S.wave>=F
 
 // ======================= 符文选择 =======================
 function offerRunes(){
-  const pool=RUNES.filter(r=>!S.runes.includes(r.id)).map(r=>r.id), pick=[];
+  const pool=RUNES.filter(r=>!S.runes.includes(r.id)&&runeUnlocked(r.id)).map(r=>r.id), pick=[];
   for(let i=0;i<(A(10)?2:3)&&pool.length;i++) pick.push(pool.splice(Math.floor(rng()*pool.length),1)[0]);
   if(!pick.length) return;
   S.runePick=pick; runePanel();
 }
 function takeRune(id){
   if(!S.runePick||!S.runePick.includes(id)) return;
-  S.runes.push(id); S.runePick=null; sfx('rune'); flash('#ffd23f',0.2);
+  S.runes.push(id); S.runePick=null; track('rune'); sfx('rune'); flash('#ffd23f',0.2);
   if(id==='spring') S.lives+=5;
   if(id==='refine') S.pool=Math.min(POOL.length-1,S.pool+1);
   calcBonds(); hideOverlay(); fxBondToast(`获得符文【${RUNE[id].name}】：${RUNE[id].desc}`); updateUI();
@@ -1004,6 +1013,7 @@ function damage(e,d,t,pierce,dot,crit){
   if(!e.boss&&R('execute')&&e.hp>0&&e.hp<e.maxhp*0.12) e.hp=0;
   if(e.hp<=0){
     e.dead=true; S.kills++; if(t) t.kills++;
+    track('kills'); if(e.boss){ track('boss'); if(dot) S.rs.dotBoss=true; } if(e.fly) track('fly');
     const gg=Math.round(e.gold*(S.mod.id==='greed'?1.6:1)*(R('bounty')?1.4:1)); S.gold+=gg;
     if(e.dmgAcc>0.5) floater(wx(e.fx),wz(e.fy),fmtN(e.dmgAcc),'',e.yo+e.r+0.3); e.dmgAcc=0;
     floater(wx(e.fx),wz(e.fy),`+${gg}💰`,'gold',e.yo); sfx('kill');
@@ -1075,7 +1085,7 @@ function fire(t,targets){
 }
 function leak(e){
   if(S.aegisT>0){ e.dead=true; banner('🛡️ 圣盾挡下了漏怪',600); return false; }
-  e.dead=true; S.lives-=e.boss?5:1; banner(`漏怪！ ❤ -${e.boss?5:1}`,700); sfx('leak'); flash('#ff2040',0.3); shake(0.1);
+  e.dead=true; S.lives-=e.boss?5:1; S.rs.leaks++; banner(`漏怪！ ❤ -${e.boss?5:1}`,700); sfx('leak'); flash('#ff2040',0.3); shake(0.1);
   if(S.lives<=0){ S.lives=0; finish(false); return true; }
   return false;
 }
@@ -1335,7 +1345,7 @@ function shopPanel(){
 $('#pnl').addEventListener('click',ev=>{
   const b=ev.target.closest('button[data-s]'); if(!b||!S) return;
   const a=b.dataset.s;
-  if(['pick','pool','cool','life'].includes(a)) sfx('coin');
+  if(['pick','pool','cool','life'].includes(a)){ sfx('coin'); track('shop'); }
   if(a==='pick'&&S.gold>=SHOP.pick){ S.gold-=SHOP.pick; rollCards(b.dataset.e); S.cool=0; S.pending=null; S.ghostNav=null; closePanel(); paintTiles(); setGhost(); return; }
   if(a==='pool'&&S.pool<POOL_COST.length&&S.gold>=POOL_COST[S.pool]){ S.gold-=POOL_COST[S.pool]; S.pool++; }
   if(a==='cool'&&S.coolRed<3&&S.gold>=SHOP.cool[S.coolRed]){ S.gold-=SHOP.cool[S.coolRed]; S.coolRed++; }
@@ -1392,7 +1402,7 @@ function useSkill(){
     case 'seer': rollCards(); S.cool=0; S.pending=null; S.ghostNav=null; sfx('rune'); paintTiles(); setGhost(); break;
     case 'guard': S.aegisT=8; flash('#fff3c4',0.3); sfx('rune'); banner('圣盾！8 秒内漏怪不扣血',900); break;
   }
-  S.skillCd=c.cd; updateUI();
+  S.skillCd=c.cd; track('skill'); updateUI();
 }
 $('#bSkill').onclick=useSkill;
 function skillUI(){
@@ -1404,11 +1414,11 @@ function skillUI(){
 }
 // ======================= 开局设置 =======================
 function setupPanel(){
-  const st=loadSetup(), un=ascUnlocked(); st.asc=Math.min(st.asc,un);
+  const st=loadSetup(), un=ascUnlocked(); st.asc=Math.min(st.asc,un); if(!isOpen(st.cmd)) st.cmd='guard'; if(st.map!=='random'&&!isOpen(st.map)) st.map='random';
   const draw=()=>{
     showOverlay(`<h2>⚙️ 开局设置</h2>
-      <h3>指挥官</h3><div class="pick">${CMDS.map(c=>`<button class="opt${st.cmd===c.id?' on':''}" data-k="cmd" data-v="${c.id}"><b>${c.icon} ${c.name}</b><span>${c.passive}</span><span class="small">技能【${c.skill}】${c.skillDesc}（冷却 ${c.cd} 秒）</span></button>`).join('')}</div>
-      <h3>地图</h3><div class="pick two"><button class="opt${st.map==='random'?' on':''}" data-k="map" data-v="random"><b>🎲 随机</b><span>每局随机一张</span></button>${MAPS.map(m=>`<button class="opt${st.map===m.id?' on':''}" data-k="map" data-v="${m.id}"><b>${m.name}</b><span>${m.desc}</span></button>`).join('')}</div>
+      <h3>指挥官</h3><div class="pick">${CMDS.map(c=>!isOpen(c.id)?`<button class="opt" disabled><b>🔒 ${c.name}</b><span>解锁条件：${UNLOCK[c.id].txt}</span></button>`:`<button class="opt${st.cmd===c.id?' on':''}" data-k="cmd" data-v="${c.id}"><b>${c.icon} ${c.name}</b><span>${c.passive}</span><span class="small">技能【${c.skill}】${c.skillDesc}（冷却 ${c.cd} 秒）</span></button>`).join('')}</div>
+      <h3>地图</h3><div class="pick two"><button class="opt${st.map==='random'?' on':''}" data-k="map" data-v="random"><b>🎲 随机</b><span>每局随机一张</span></button>${MAPS.map(m=>!isOpen(m.id)?`<button class="opt" disabled><b>🔒 ${m.name}</b><span>解锁：${UNLOCK[m.id].txt}</span></button>`:`<button class="opt${st.map===m.id?' on':''}" data-k="map" data-v="${m.id}"><b>${m.name}</b><span>${m.desc}</span></button>`).join('')}</div>
       <h3>难度 ${st.asc} <span class="small">（已解锁 ${un}/${ASC.length}，通关当前最高难度解锁下一级；得分 +${(st.asc-1)*10}%）</span></h3>
       <div class="asc">${ASC.map((d,i)=>`<button class="lv${st.asc===i+1?' on':''}" data-k="asc" data-v="${i+1}" ${i+1>un?'disabled':''}>${i+1}</button>`).join('')}</div>
       <div class="list">${ASC.slice(1,st.asc).map((d,i)=>`<div class="small">难度 ${i+2}：${d}</div>`).join('')||'<div class="small">标准难度</div>'}</div>
@@ -1418,6 +1428,167 @@ function setupPanel(){
     $('#bBack').onclick=menu;
   };
   draw();
+}
+// ======================= 局外进度：成就 / 每日任务 / 解锁 / 记录 =======================
+const META_KEY='gemmaze3d_meta';
+function loadMeta(){
+  let m={}; try{ m=JSON.parse(localStorage.getItem(META_KEY)||'{}'); }catch(e){}
+  m.st=Object.assign({games:0,wins:0,kills:0,merges:0,maxWave:0,ascWin:0,mapWins:{},cmdWins:{}},m.st||{});
+  if(!m.init){ m.init=1; m.st.ascWin=Math.max(m.st.ascWin,ascUnlocked()-1); }
+  m.ach=m.ach||{}; m.q=m.q||{}; m.supply=m.supply||0; m.runs=m.runs||[]; m.seen=m.seen||[];
+  return m;
+}
+const META=loadMeta();
+function saveMeta(){ try{ localStorage.setItem(META_KEY,JSON.stringify(META)); }catch(e){} }
+
+// —— 成就（部分成就解锁新符文）——
+const ACH = [
+  {id:'first_win', name:'初战告捷', desc:'通关任意难度', rune:'frostbite'},
+  {id:'asc3',      name:'渐入佳境', desc:'通关难度 3'},
+  {id:'asc5',      name:'身经百战', desc:'通关难度 5'},
+  {id:'asc10',     name:'传奇守护者', desc:'通关难度 10'},
+  {id:'disc20',    name:'初窥门径', desc:'图鉴发现 20 种塔'},
+  {id:'disc50',    name:'博物学家', desc:'图鉴发现 50 种塔'},
+  {id:'disc84',    name:'万象归一', desc:'图鉴集齐 84 种塔'},
+  {id:'lv5',       name:'登峰造极', desc:'合成一座 Lv5 塔', rune:'execute'},
+  {id:'chain',     name:'连锁反应', desc:'一次放置触发连续 2 次合成', rune:'fourth'},
+  {id:'triple4',   name:'三元大师', desc:'场上同时有 4 座三元素塔', rune:'resonance'},
+  {id:'bond6',     name:'众志成城', desc:'任一元素羁绊达到 6 座', rune:'affinity'},
+  {id:'rainbow',   name:'七彩之光', desc:'激活七彩羁绊（7 种元素）'},
+  {id:'rich',      name:'守财奴',   desc:'同时持有 300 金币', rune:'compound'},
+  {id:'perfect',   name:'滴水不漏', desc:'一次都不漏怪地通关', rune:'lastStand'},
+  {id:'nowall',    name:'无墙之境', desc:'不放石墙通关', rune:'spikeWall'},
+  {id:'dotBoss',   name:'慢性死亡', desc:'用毒或灼烧击杀首领'},
+  {id:'allmaps',   name:'环游世界', desc:'在 6 张地图上各通关一次'},
+  {id:'allcmds',   name:'全员上阵', desc:'用 6 位指挥官各通关一次'},
+  {id:'endless20', name:'无尽征途', desc:'无尽模式到达第 20 波'},
+  {id:'kills5000', name:'千军辟易', desc:'累计击杀 5000 只怪物'},
+];
+const ACHD=Object.fromEntries(ACH.map(a=>[a.id,a]));
+const RUNE_LOCK=Object.fromEntries(ACH.filter(a=>a.rune).map(a=>[a.rune,a.id]));
+const runeUnlocked = id => !RUNE_LOCK[id]||!!META.ach[RUNE_LOCK[id]];
+function grant(id){
+  if(META.ach[id]) return;
+  META.ach[id]=Date.now(); saveMeta();
+  const a=ACHD[id]; sfx('rune');
+  fxBondToast(`🏆 成就达成【${a.name}】${a.rune?`，解锁符文【${RUNE[a.rune].name}】`:''}`);
+  if(S) (S.newAch=S.newAch||[]).push(id);
+}
+function checkAch(win){
+  const st=META.st, s=S;
+  if(st.wins>=1) grant('first_win');
+  if(st.ascWin>=3) grant('asc3'); if(st.ascWin>=5) grant('asc5'); if(st.ascWin>=10) grant('asc10');
+  if(DISC.size>=20) grant('disc20'); if(DISC.size>=50) grant('disc50'); if(DISC.size>=ALL_TYPES.length) grant('disc84');
+  if(Object.keys(st.mapWins).length>=MAPS.length) grant('allmaps');
+  if(Object.keys(st.cmdWins).length>=CMDS.length) grant('allcmds');
+  if(st.kills>=5000) grant('kills5000');
+  if(!s||s.tut) return;
+  if(s.rs.maxLv>=5) grant('lv5');
+  if(s.rs.chain2) grant('chain');
+  if(allTowers().filter(t=>t.idt.kind===3).length>=4) grant('triple4');
+  if(s.bonds&&EKEYS.some(e=>s.bonds.lv[e]>=3)) grant('bond6');
+  if(s.bonds&&s.bonds.lv.rainbow>=2) grant('rainbow');
+  if(s.gold>=300) grant('rich');
+  if(s.rs.dotBoss) grant('dotBoss');
+  if(s.endless&&s.wave>=20) grant('endless20');
+  if(win&&!s.rs.leaks) grant('perfect');
+  if(win&&!s.rs.walls) grant('nowall');
+}
+
+// —— 每日任务（每天 3 个，完成得补给箱：下局开局 +25 金币）——
+const QUESTS = [
+  {k:'kills', goal:300, t:'击杀 300 只怪物'},
+  {k:'merges',goal:15,  t:'合成 15 次'},
+  {k:'triple',goal:3,   t:'合成 3 座三元素塔'},
+  {k:'wave',  goal:10,  t:'单局打到第 10 波', max:true},
+  {k:'win',   goal:1,   t:'通关 1 次'},
+  {k:'boss',  goal:2,   t:'击杀 2 个首领'},
+  {k:'fly',   goal:25,  t:'击杀 25 只飞龙'},
+  {k:'disc',  goal:2,   t:'发现 2 种新塔'},
+  {k:'shop',  goal:5,   t:'在商店购买 5 次'},
+  {k:'skill', goal:6,   t:'使用指挥官技能 6 次'},
+  {k:'rune',  goal:4,   t:'获得 4 个符文'},
+];
+const SUPPLY_GOLD=25, SUPPLY_MAX=5;
+function ensureQuests(){
+  const d=today(); if(META.q.date===d) return;
+  const r=mulberry32(d*7+3), pool=QUESTS.map((q,i)=>i), list=[];
+  for(let i=0;i<3;i++) list.push({i:pool.splice(Math.floor(r()*pool.length),1)[0],n:0,done:false});
+  META.q={date:d,list}; saveMeta();
+}
+function track(k,n=1){
+  if(!S) return;
+  S.rs[k]=(S.rs[k]||0)+n;
+  if(k==='kills'||k==='merges') META.st[k]+=n;
+  ensureQuests();
+  for(const q of META.q.list){ const Q=QUESTS[q.i]; if(q.done||Q.k!==k) continue;
+    q.n=Math.min(Q.goal,Q.max?Math.max(q.n,n):q.n+n);
+    if(q.n>=Q.goal){ q.done=true; META.supply=Math.min(SUPPLY_MAX,META.supply+1); saveMeta(); sfx('rune'); fxBondToast(`📋 每日任务完成：${Q.t}，获得补给箱`); } }
+}
+
+// —— 解锁（只解锁新选择，不加永久数值）——
+const UNLOCK = {
+  alch:     {txt:'图鉴发现 15 种塔', ok:()=>DISC.size>=15},
+  arch:     {txt:'通关 1 次', ok:()=>META.st.wins>=1},
+  seer:     {txt:'完成 5 个成就', ok:()=>Object.keys(META.ach).length>=5},
+  corridor: {txt:'通关 1 次', ok:()=>META.st.wins>=1},
+  forest:   {txt:'单局打到第 10 波', ok:()=>META.st.maxWave>=10},
+  leyline:  {txt:'图鉴发现 30 种塔', ok:()=>DISC.size>=30},
+  cross:    {txt:'通关难度 3', ok:()=>META.st.ascWin>=3},
+};
+const isOpen = id => !UNLOCK[id]||UNLOCK[id].ok();
+function newUnlocks(){
+  const got=[];
+  for(const id of Object.keys(UNLOCK)) if(UNLOCK[id].ok()&&!META.seen.includes(id)){ META.seen.push(id); got.push(id); }
+  for(const r of Object.keys(RUNE_LOCK)) if(runeUnlocked(r)&&!META.seen.includes('rune:'+r)){ META.seen.push('rune:'+r); got.push('rune:'+r); }
+  if(got.length) saveMeta();
+  return got.map(id=>id.startsWith('rune:')?`符文【${RUNE[id.slice(5)].name}】`:CMD[id]?`指挥官【${CMD[id].name}】`:`地图【${MAPS.find(m=>m.id===id).name}】`);
+}
+newUnlocks(); // 首次载入时把已满足条件的标记为已见，不重复提示
+
+// —— 本局结算：记录、战报 ——
+function recordRun(win){
+  if(S.recorded) return; S.recorded=true;
+  const st=META.st; st.games++; st.maxWave=Math.max(st.maxWave,S.wave);
+  if(win){ st.wins++; st.mapWins[S.map.id]=1; st.cmdWins[S.cmd]=1; if(!S.daily) st.ascWin=Math.max(st.ascWin,S.asc); track('win'); }
+  META.runs.push({sc:score(),d:today(),cmd:S.cmd,map:S.map.id,asc:S.asc,w:S.wave,win:!!win,daily:!!S.daily});
+  META.runs.sort((a,b)=>b.sc-a.sc); META.runs=META.runs.slice(0,20);
+  saveMeta();
+}
+function reportHtml(){
+  const top=allTowers().sort((a,b)=>b.dmg-a.dmg).slice(0,3);
+  const bonds=S.bonds?BKEYS.filter(k=>S.bonds.lv[k]).map(k=>`<span style="color:${bondColor(k)}">${BONDS[k].name}${BONDS[k].tiers[S.bonds.lv[k]-1]}</span>`).join(' '):'';
+  return `<h3>📜 战报</h3><div class="list">
+    ${top.map((t,i)=>`<div>${['🥇','🥈','🥉'][i]} <b>${t.idt.name}</b> Lv${t.lvl} ${chips(t.idt.els)} <span class="small">伤害 ${fmtN(t.dmg)} · 击杀 ${t.kills}</span></div>`).join('')||'<div class="small">场上没有塔</div>'}
+    ${bonds?`<div class="small">🔗 羁绊：${bonds}</div>`:''}
+    ${S.runes.length?`<div class="small">✨ 符文：${S.runes.map(id=>RUNE[id].name).join('、')}</div>`:''}
+  </div>`;
+}
+// ======================= 任务 / 成就 / 记录 页面 =======================
+function questHtml(){
+  ensureQuests();
+  return `<div class="list">${META.q.list.map(q=>{ const Q=QUESTS[q.i], k=q.n/Q.goal;
+    return `<div><b>${q.done?'✅':'📋'} ${Q.t}</b> <span class="small">${q.n}/${Q.goal}</span><div class="bar"><i style="width:${Math.round(k*100)}%"></i></div></div>`; }).join('')}</div>
+    <p class="small">每完成一个得 1 个补给箱（最多存 ${SUPPLY_MAX} 个），下局开局自动使用 1 个：+${SUPPLY_GOLD}💰。当前补给箱：<b>${META.supply}</b></p>`;
+}
+function metaPanel(back){
+  const nA=Object.keys(META.ach).length, st=META.st;
+  const unl=Object.entries(UNLOCK).map(([id,u])=>{ const nm=CMD[id]?`${CMD[id].icon} 指挥官 ${CMD[id].name}`:`🗺️ 地图 ${MAPS.find(m=>m.id===id).name}`;
+    return `<div class="${u.ok()?'':'dim'}">${u.ok()?'🔓':'🔒'} ${nm} <span class="small">${u.ok()?'已解锁':u.txt}</span></div>`; }).join('');
+  showOverlay(`<h2>🏆 任务与成就</h2>
+    <h3>今日任务</h3>${questHtml()}
+    <h3>成就 ${nA}/${ACH.length}</h3><div class="list">${ACH.map(a=>`<div class="${META.ach[a.id]?'':'dim'}">${META.ach[a.id]?'🏆':'🔒'} <b>${a.name}</b> <span class="small">${a.desc}${a.rune?` · 解锁符文【${RUNE[a.rune].name}】`:''}</span></div>`).join('')}</div>
+    <h3>解锁</h3><div class="list">${unl}</div>
+    <h3>生涯</h3><p class="small">对局 ${st.games} · 通关 ${st.wins} · 最高难度 ${st.ascWin} · 最远第 ${st.maxWave} 波 · 累计击杀 ${st.kills} · 合成 ${st.merges} 次</p>
+    <div class="btncol"><button class="main" id="bBackM">返回</button></div>`);
+  $('#bBackM').onclick=back;
+}
+function recordsPanel(back){
+  const rows=META.runs.map((r,i)=>`<div>${i+1}. <b>${r.sc}</b> ${r.win?'🎉':''} <span class="small">${CMD[r.cmd]?CMD[r.cmd].icon:''}${(MAPS.find(m=>m.id===r.map)||{}).name||''} · 难度 ${r.asc} · 第 ${r.w} 波${r.daily?' · 每日':''} · ${String(r.d).replace(/(\d{4})(\d{2})(\d{2})/,'$1-$2-$3')}</span></div>`).join('');
+  showOverlay(`<h2>📊 本机最佳记录</h2><div class="list">${rows||'<div class="small">还没有记录，打一局试试！</div>'}</div>
+    <p class="small">记录保存在这台设备的浏览器里。全网排行榜需要服务器支持，后续可以接入。</p>
+    <div class="btncol"><button class="main" id="bBackR">返回</button></div>`);
+  $('#bBackR').onclick=back;
 }
 
 // ======================= 界面 =======================
@@ -1457,6 +1628,7 @@ function updateUI(){
   $('#bSpeed').textContent=`×${S.speed}`;
   $('#bBook').textContent=`📖${DISC.size}/${ALL_TYPES.length}`;
   renderBonds(); skillUI();
+  if(S.gold>=300&&!META.ach.rich&&!S.tut) grant('rich');
   { const nx=S.phase==='wave'?S.wave+2:S.wave+1, tp=waveTips(nx)[0];
     setHTML($('#mod'),`下一波 ${nx}：<b>${waveSummary(nx)}</b>${tp?` · <span class="small">${tp.split('：')[1]}</span>`:''} ›`); }
   $('#bWave').disabled=S.phase!=='break';
@@ -1524,7 +1696,7 @@ function bookHtml(){
   高等级塔按占比最高的三种元素决定类型。元素占比越高，该元素的特性越强。</p>
   <h3>🔗 羁绊</h3><p class="small">场上含某元素的塔达到 2/4/6 座激活加成。点顶部的羁绊栏可随时查看。</p>${bondsListHtml()}
   <h3>👾 怪物</h3>${enemyListHtml()}
-  <h3>✨ 符文（每 3 波三选一，共 ${RUNES.length} 种）</h3><div class="list">${RUNES.map(r=>`<div>${runeIcon(r)} <b>${r.name}</b> · <span class="small">${r.desc}</span></div>`).join('')}</div>
+  <h3>✨ 符文（每 3 波三选一，共 ${RUNES.length} 种）</h3><div class="list">${RUNES.map(r=>`<div class="${runeUnlocked(r.id)?'':'dim'}">${runeIcon(r)} <b>${r.name}</b> · <span class="small">${r.desc}${runeUnlocked(r.id)?'':`（成就【${ACHD[RUNE_LOCK[r.id]].name}】解锁）`}</span></div>`).join('')}</div>
   <h3>七种元素</h3><div class="list">${EKEYS.map(k=>`<div>${chip(k)} <b>${ELEM[k].name}</b> · ${ELEM[k].desc}</div>`).join('')}</div>
   <h3>21 种元素反应</h3><div class="list">${Object.entries(REACT).map(([k,r])=>`<div>${chips(k.split('+'))} <b>${r.name}</b> · <span class="small">${r.desc}</span></div>`).join('')}</div>
   <h3>三元素塔 ${cnt(n3)}/${n3.length}</h3><div class="dex">${n3.map(card).join('')}</div>
@@ -1541,21 +1713,24 @@ function menu(){
   ③ <b>任意三个相连的同级塔</b>自动合成下一级，<b>不同元素会合成新塔</b>，触发元素反应。7 种元素可以组合出 <b>${ALL_TYPES.length} 种塔</b>！<br>
   ④ 每波怪物不同（飞行、护盾、隐身、分裂…），顶部会<b>预告下一波</b>，提前针对布置。<br>
   ⑤ 存金币有<b>利息</b>，商店可定向买卡；每 3 波可从 3 个<b>符文</b>中选 1 个。撑过 ${FINAL_WAVE} 波通关。</p>
-  <div class="btncol"><button class="main" id="bRand">开始游戏</button><button id="bDaily">每日挑战（今日最佳 ${getBest(true)}）</button><button id="bBook2">📖 图鉴 ${DISC.size}/${ALL_TYPES.length}</button><button id="bTut">🎓 新手教程</button></div>
-  <div class="small" style="margin-top:10px">历史最佳：${getBest(false)}</div>`);
+  <div class="btncol"><button class="main" id="bRand">开始游戏</button><button id="bDaily">每日挑战（今日最佳 ${getBest(true)}）</button><button id="bBook2">📖 图鉴 ${DISC.size}/${ALL_TYPES.length}</button><button id="bMeta">🏆 任务与成就（今日 ${(ensureQuests(),META.q.list.filter(q=>q.done).length)}/3）</button><button id="bRec">📊 本机记录</button><button id="bTut">🎓 新手教程</button></div>
+  <div class="small" style="margin-top:10px">历史最佳：${getBest(false)} · 补给箱 ${META.supply} · 成就 ${Object.keys(META.ach).length}/${ACH.length}</div>`);
   $('#bRand').onclick=()=>tutDone()?setupPanel():newGame({}); $('#bDaily').onclick=()=>newGame({daily:true});
   $('#bBook2').onclick=()=>book(menu);
   $('#bTut').onclick=()=>newGame({tut:true});
+  $('#bMeta').onclick=()=>metaPanel(menu); $('#bRec').onclick=()=>recordsPanel(menu);
 }
 function finish(win){
   const sc=score(), best=Math.max(getBest(S.daily),sc);
   try{ localStorage.setItem(bestKey(S.daily),best); }catch(e){}
   if(!win) S.over=true;
+  if(!S.tut){ recordRun(win); checkAch(win); }
+  const unl=newUnlocks();
   let unlockMsg='';
   if(win&&!S.endless&&!S.daily&&S.asc>=ascUnlocked()&&S.asc<ASC.length){ try{ localStorage.setItem(ASC_KEY,S.asc+1); }catch(e){} unlockMsg=`<br><b style="color:#ffd23f">🔓 解锁难度 ${S.asc+1}：${ASC[S.asc]}</b>`; }
   sfx(win?'win':'lose'); if(S.tut) tutEnd();
   showOverlay(`<h2>${win?'🎉 通关！':'💥 防线失守'}</h2>
-    <div style="font-size:15px;line-height:1.8">坚持了 <b>${S.wave}</b> 波 · 击杀 <b>${S.kills}</b> · 新发现 <b>${S.found}</b> 种塔<br>得分 <b style="font-size:22px">${sc}</b><br><span class="small">${CMD[S.cmd].name} · ${S.map.name} · 难度 ${S.asc}<br>${S.daily?'今日':'历史'}最佳 ${best} · 图鉴 ${DISC.size}/${ALL_TYPES.length}</span>${unlockMsg}</div>
+    <div style="font-size:15px;line-height:1.8">坚持了 <b>${S.wave}</b> 波 · 击杀 <b>${S.kills}</b> · 新发现 <b>${S.found}</b> 种塔<br>得分 <b style="font-size:22px">${sc}</b><br><span class="small">${CMD[S.cmd].name} · ${S.map.name} · 难度 ${S.asc}<br>${S.daily?'今日':'历史'}最佳 ${best} · 图鉴 ${DISC.size}/${ALL_TYPES.length}</span>${unlockMsg}${unl.length?`<br><b style="color:#7dffb0">🔓 新解锁：${unl.join('、')}</b>`:''}${S.newAch.length?`<br><b style="color:#ffd23f">🏆 新成就：${S.newAch.map(id=>ACHD[id].name).join('、')}</b>`:''}</div>${reportHtml()}
     <div class="btncol">${win?'<button class="main" id="bEndless">继续无尽模式</button>':''}<button ${win?'':'class="main"'} id="bAgain">再来一局</button><button id="bMenu">返回菜单</button></div>`);
   if(win) sfx('win');
   if(win) $('#bEndless').onclick=()=>{ S.endless=true; hideOverlay(); updateUI(); };
@@ -1582,7 +1757,7 @@ function loop(now){
 }
 new ResizeObserver(resize).observe(stage);
 resize(); menu(); requestAnimationFrame(loop);
-window.__game={get S(){return S}, useSkill, MAPS, CMDS, setupPanel, SFX, tutNext, tutSuggest, FL, takeRune, offerRunes, RUNES, ENEMY, waveDef, sellPrice, newGame, update, place, canPlace, computeNav, startWave, previewMerge, detect, ELEM, ALL_TYPES, DISC, paintTiles, setGhost, updateUI, makeTower, resolve, computeStats, identify};
+window.__game={get S(){return S}, META, checkAch, metaPanel, recordsPanel, grant, useSkill, MAPS, CMDS, setupPanel, SFX, tutNext, tutSuggest, FL, takeRune, offerRunes, RUNES, ENEMY, waveDef, sellPrice, newGame, update, place, canPlace, computeNav, startWave, previewMerge, detect, ELEM, ALL_TYPES, DISC, paintTiles, setGhost, updateUI, makeTower, resolve, computeStats, identify};
 }
 </script>
 </body>
