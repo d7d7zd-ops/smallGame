@@ -166,6 +166,7 @@
   #bSkill{border-width:2px;background:conic-gradient(rgba(8,10,24,.78) calc(var(--k,0)*360deg),transparent 0),radial-gradient(circle at 35% 30%,#7a6cff,#2a1f6a);box-shadow:0 4px 14px rgba(0,0,0,.5)}
   #bSkill.ready{animation:skillp 1.6s infinite}
   @keyframes skillp{50%{box-shadow:0 0 22px 2px rgba(255,210,63,.7)}}
+  #bZoom{position:absolute;left:6px;top:6px;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;font-size:18px;z-index:3}
   .logoemb{display:flex;justify-content:center;gap:6px;margin:-2px 0 8px}
   .logoemb span{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%,#fff,var(--c) 30%,color-mix(in srgb,var(--c) 40%,#000));box-shadow:0 0 12px -2px var(--c);animation:bob 2.4s ease-in-out infinite}
   .logoemb span:nth-child(2n){animation-delay:-1.2s}
@@ -194,6 +195,7 @@
     <div id="flash"></div>
     <div id="tut"></div>
     <button id="bSkill"></button>
+    <button id="bZoom" title="缩放">🔍</button>
     <div id="hint"></div>
     <div id="info"></div>
   </div>
@@ -853,7 +855,7 @@ function buildTowerMesh(w,lvl,ghost=false){
   const rn=new THREE.Mesh(TG.rune,ghost?ghostMat(col2):new THREE.MeshBasicMaterial({map:RUNE_TEX,color:new THREE.Color(col2).multiplyScalar(0.9),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
   rn.rotation.x=-Math.PI/2; rn.position.y=top+0.005; rn.scale.setScalar(top>0.2?0.8:1); g.add(rn); u.rune=rn;
   // 元素雕塑
-  const sc=new THREE.Group(); sc.position.y=top; const s=1.08+lvl*0.08; sc.scale.setScalar(s); g.add(sc); u.sculpt=sc; u.top=top;
+  const sc=new THREE.Group(); sc.position.y=top; const s=(1.08+lvl*0.08)*1.2; sc.scale.setScalar(s); g.add(sc); u.sculpt=sc; u.top=top;
   buildSculpt(main,col,sc,ghost,u);
   if(lvl>=5){ const cr=new THREE.Group(); cr.position.y=top+0.95*s; const ring=new THREE.Mesh(TG.crown,P(goldMat)); ring.rotation.x=Math.PI/2; cr.add(ring);
     for(let i=0;i<8;i++){ const sp=new THREE.Mesh(TG.spike,P(goldMat)); const a=i*Math.PI/4; sp.position.set(Math.cos(a)*0.3,0.06,Math.sin(a)*0.3); cr.add(sp); } g.add(cr); u.crown=cr; }
@@ -862,6 +864,7 @@ function buildTowerMesh(w,lvl,ghost=false){
   if(idt.kind===3){ const h=new THREE.Mesh(TG.halo,ghost?ghostMat(ELEM[els[2]].color):gemMat('h'+els[2],ELEM[els[2]].color,2)); h.position.y=top+0.45*s; h.scale.setScalar(1.5+lvl*0.08); g.add(h); u.halo=h; }
   if(!ghost){ const gl=glowSprite(col,0.7+lvl*0.12,0.3); gl.position.y=top+0.4*s; g.add(gl); u.glow=gl; }
   u.coreY=top+0.4*s;
+  u.bs=1.12; g.scale.setScalar(u.bs);
   g.userData=u; return g;
 }
 function towerTick(t,dt){
@@ -878,7 +881,7 @@ function towerTick(t,dt){
   u.orbits.forEach((o,i)=>{ const a=ART.t*2.2+ph+i*Math.PI; o.position.set(Math.cos(a)*0.42,u.coreY+Math.sin(a*1.3)*0.1,Math.sin(a)*0.42); });
   if(u.arcs&&Math.random()<dt*3){ const a=Math.random()*6.28; fxLightning(wx(t.x),wz(t.y),wx(t.x)+Math.cos(a)*0.35,wz(t.y)+Math.sin(a)*0.35,0xffe98a,u.top+0.55*(0.9+t.lvl*0.07),0.25); }
   if(u.flames&&Math.random()<dt*6) emit(wx(t.x)+(Math.random()-.5)*0.1,u.top+0.4,wz(t.y)+(Math.random()-.5)*0.1,(Math.random()-.5)*0.2,0.8+Math.random()*0.5,(Math.random()-.5)*0.2,0xff8a2a,0.09,0.6,-0.5);
-  if(t.pulse>0){ t.pulse=Math.max(0,t.pulse-dt*3); const s=1+t.pulse*0.18; t.mesh.scale.set(s,s,s); }
+  if(t.pulse>0){ t.pulse=Math.max(0,t.pulse-dt*3); const s=(u.bs||1)*(1+t.pulse*0.18); t.mesh.scale.set(s,s,s); }
 }
 
 // ---------- 怪物模型 ----------
@@ -972,7 +975,7 @@ const ELEM_FX={ fire:{c:0xff7a2a,kind:'orb',spd:9}, ice:{c:0x8fe6ff,kind:'shard'
   earth:{c:0xffa24a,kind:'rock',spd:7,arc:0.8}, poison:{c:0xb36bff,kind:'orb',spd:7,arc:0.6}, light:{c:0xfff3c4,kind:'orb',spd:16} };
 // 弹道：从塔飞向目标（视觉表现，伤害已结算）
 function fxShot(t,e,el){
-  const f=ELEM_FX[el]||ELEM_FX.fire, y0=(t.mesh?t.mesh.userData.coreY:0.6)||0.6;
+  const f=ELEM_FX[el]||ELEM_FX.fire, y0=((t.mesh?t.mesh.userData.coreY*(t.mesh.userData.bs||1):0.6)||0.6);
   const o={x:wx(t.x),y:y0,z:wz(t.y),e,tx:wx(e.fx),ty:e.yo||0.35,tz:wz(e.fy),k:0,el,f,mesh:null};
   const d=Math.hypot(o.tx-o.x,o.tz-o.z); o.dur=Math.max(0.08,d/f.spd);
   if(f.kind!=='orb') o.mesh=getShotMesh(f.kind,f.c);
@@ -1095,6 +1098,12 @@ function updateFloaters(dt){
 
 // ======================= 镜头震动 / 慢镜 / 闪屏 =======================
 let camShake=0; const camBase=new THREE.Vector3();
+const VIEW={zoom:1,px:0,pz:0,tilt:50*Math.PI/180};
+function clampView(){ VIEW.zoom=Math.min(2,Math.max(1,VIEW.zoom)); const lx=(COLS/2)*(1-1/VIEW.zoom)+0.2, lz=(ROWS/2)*(1-1/VIEW.zoom)+0.4;
+  VIEW.px=VIEW.zoom<=1.01?0:Math.max(-lx,Math.min(lx,VIEW.px)); VIEW.pz=VIEW.zoom<=1.01?0:Math.max(-lz,Math.min(lz,VIEW.pz)); }
+function applyCamera(){ let sx=0,sy=0,sz=0; if(camShake>0.002){ sx=(Math.random()-.5)*camShake; sy=(Math.random()-.5)*camShake; sz=(Math.random()-.5)*camShake; camShake*=0.88; } else camShake=0;
+  camera.position.set(camBase.x+VIEW.px+sx,camBase.y+sy,camBase.z+VIEW.pz+sz);
+  if(camera.zoom!==VIEW.zoom){ camera.zoom=VIEW.zoom; camera.updateProjectionMatrix(); } camera.updateMatrixWorld(); }
 function shake(a){ camShake=Math.max(camShake,a); }
 function flash(color,a=0.35){ const el=$('#flash'); el.style.transition='none'; el.style.background=color; el.style.opacity=a; void el.offsetWidth; el.style.transition='opacity .6s'; el.style.opacity=0; }
 function slowmo(t){ if(S) S.slowmo=Math.max(S.slowmo||0,t); }
@@ -1151,6 +1160,7 @@ function discover(idt){
   return true;
 }
 function newGame(opts={}){
+  VIEW.zoom=1; VIEW.px=0; VIEW.pz=0;
   if(typeof opts==='boolean') opts={daily:opts};
   if(S){ for(const t of allThings()) scene.remove(t.mesh); for(const e of S.enemies) killMesh(e); }
   const setup=loadSetup(), tut=opts.tut||!tutDone();
@@ -1642,12 +1652,12 @@ function sync(dt){
 function resize(){
   const r=stage.getBoundingClientRect(); const w=Math.max(1,r.width), h=Math.max(1,r.height);
   renderer.setSize(w,h,false); camera.aspect=w/h;
-  const tilt=56*Math.PI/180, dir=new THREE.Vector3(0,Math.sin(tilt),Math.cos(tilt)), target=new THREE.Vector3(0,0,0);
-  const pts=[]; for(const sx of [-1,1]) for(const sz of [-1,1]) for(const yy of [0,1.0]) pts.push(new THREE.Vector3(sx*(COLS/2+0.15),yy,sz*(ROWS/2+0.15)));
+  const tilt=50*Math.PI/180, dir=new THREE.Vector3(0,Math.sin(tilt),Math.cos(tilt)), target=new THREE.Vector3(0,0,0);
+  const pts=[]; for(const sx of [-1,1]) for(const sz of [-1,1]) for(const yy of [0,0.5]) pts.push(new THREE.Vector3(sx*(COLS/2+0.02),yy,sz*(ROWS/2+0.02)));
   const put=d=>{ camera.position.copy(target).addScaledVector(dir,d); camera.lookAt(target); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     let x=0,y0=9,y1=-9; for(const p of pts){ const v=p.clone().project(camera); x=Math.max(x,Math.abs(v.x)); y0=Math.min(y0,v.y); y1=Math.max(y1,v.y); } return {x,y0,y1}; };
   for(let it=0;it<4;it++){
-    let dist=8; for(;dist<80;dist+=0.1){ const b=put(dist); if(b.x<=0.98&&b.y1-b.y0<=1.96) break; }
+    let dist=8; for(;dist<80;dist+=0.1){ const b=put(dist); if(b.x<=1.0&&b.y1-b.y0<=1.98) break; }
     const b=put(dist); target.z-=((b.y0+b.y1)/2)*(ROWS/2)*0.9; // 垂直居中
   }
   camBase.copy(camera.position);
@@ -1679,13 +1689,25 @@ function aimAt(c){
   paintTiles(); setGhost(); updateUI();
 }
 function overStage(ev){ const r=stage.getBoundingClientRect(); return ev.clientX>=r.left&&ev.clientX<=r.right&&ev.clientY>=r.top&&ev.clientY<=r.bottom; }
+const PTR=new Map(); let pinch=null;
+const pDist=()=>{ const [a,b]=[...PTR.values()]; return Math.hypot(a.x-b.x,a.y-b.y); };
 cv.addEventListener('pointerdown',ev=>{
+  PTR.set(ev.pointerId,{x:ev.clientX,y:ev.clientY,lx:ev.clientX,ly:ev.clientY,sx:ev.clientX,sy:ev.clientY});
+  if(PTR.size===2){ pinch={d:pDist(),z:VIEW.zoom}; drag.on=false; if(S&&S.pending){ S.pending=null; S.ghostNav=null; paintTiles(); setGhost(); } return; }
   if(!S||S.over) return;
   const c=cellAt(ev.clientX,ev.clientY);
   drag.on=true; drag.fromCard=false; drag.downCell=c; drag.moved=false;
   if(placing()) aimAt(c);
 });
 document.addEventListener('pointermove',ev=>{
+  const P=PTR.get(ev.pointerId);
+  if(P){ P.x=ev.clientX; P.y=ev.clientY;
+    if(pinch&&PTR.size===2){ VIEW.zoom=pinch.z*pDist()/pinch.d; clampView(); return; }
+    if(drag.on&&!drag.fromCard&&!placing()&&VIEW.zoom>1.01&&PTR.size===1){
+      if(Math.hypot(P.x-P.sx,P.y-P.sy)>8) drag.moved=true;
+      if(drag.moved){ const r=cv.getBoundingClientRect(), wpp=COLS/r.width/VIEW.zoom; VIEW.px-=(P.x-P.lx)*wpp; VIEW.pz-=(P.y-P.ly)*wpp/Math.sin(VIEW.tilt); clampView(); }
+      P.lx=P.x; P.ly=P.y; return; }
+    P.lx=P.x; P.ly=P.y; }
   if(!placing()) return;
   if(drag.on&&drag.fromCard&&!overStage(ev)) return;
   if(!overStage(ev)){ if(!drag.on) aimAt(null); return; }
@@ -1693,7 +1715,10 @@ document.addEventListener('pointermove',ev=>{
   if(drag.on&&drag.downCell&&c&&(c.x!==drag.downCell.x||c.y!==drag.downCell.y)) drag.moved=true;
   aimAt(c);
 });
+const ptrEnd=ev=>{ PTR.delete(ev.pointerId); if(PTR.size<2) pinch=null; };
+document.addEventListener('pointercancel',ptrEnd);
 document.addEventListener('pointerup',ev=>{
+  const wasPinch=!!pinch||PTR.size>1; ptrEnd(ev); if(wasPinch){ drag.on=false; return; }
   if(!drag.on||!S) return;
   drag.on=false;
   if(!overStage(ev)){
@@ -1712,6 +1737,8 @@ document.addEventListener('pointerup',ev=>{
   else if(!o&&!placing()) clearSel(true);
   paintTiles(); setGhost(); updateUI();
 });
+cv.addEventListener('wheel',ev=>{ ev.preventDefault(); VIEW.zoom*=Math.exp(-ev.deltaY*0.0015); clampView(); },{passive:false});
+$('#bZoom').onclick=()=>{ VIEW.zoom=VIEW.zoom>1.05?1:1.6; VIEW.px=0; VIEW.pz=0; clampView(); sfx('click'); };
 cv.addEventListener('pointerleave',ev=>{ if(S&&!drag.on&&ev.pointerType==='mouse'&&placing()) aimAt(null); });
 function clearSel(keepCard){ S.selected=null; S.pending=null; S.ghostNav=null; if(!keepCard) S.selCard=-1; paintTiles(); setGhost(); updateUI(); }
 function pickSlot(i){
@@ -2180,8 +2207,7 @@ function loop(now){
   }
   sync(S&&!S.paused?Math.max(dt,raw):raw);
   updateFloaters(raw); updatePillars(raw);
-  if(camShake>0.002){ camera.position.set(camBase.x+(Math.random()-.5)*camShake,camBase.y+(Math.random()-.5)*camShake,camBase.z+(Math.random()-.5)*camShake); camShake*=0.88; }
-  else if(camShake>0){ camShake=0; camera.position.copy(camBase); }
+  applyCamera();
   renderFrame();
   autoQuality(raw);
   requestAnimationFrame(loop);
